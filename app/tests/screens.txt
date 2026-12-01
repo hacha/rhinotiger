@@ -67,19 +67,24 @@ wait 40
 expect page 8
 wait 600
 shot screen-events.png
-tap LFO
+tap ENV
 wait 40
 expect page 9
 wait 600
-shot screen-line.png
+shot screen-atmos.png
 tap LFO
 wait 40
 expect page 10
 wait 600
-shot screen-line-seq.png
+shot screen-line.png
 tap LFO
 wait 40
 expect page 11
+wait 600
+shot screen-line-seq.png
+tap LFO
+wait 40
+expect page 12
 turn K1 1
 wait 600
 shot screen-line-2.png
@@ -87,14 +92,9 @@ turn K1 -1
 wait 30
 tap LFO
 wait 40
-expect page 12
-wait 600
-shot screen-line-2-sound.png
-tap LFO
-wait 40
 expect page 13
 wait 600
-shot screen-atmos.png
+shot screen-line-2-sound.png
 tap EDIT
 wait 40
 expect page 14
@@ -189,7 +189,7 @@ key w2 up
 key w8 up
 key w9 up
 tapkey b0
-tapkey b4
+tapkey b5
 wait 400
 shot screen-fx-muted.png
 tapkey b10

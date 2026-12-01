@@ -89,13 +89,13 @@ wait 100
 expect muted 0
 tapkey b6
 wait 1600
-# the mute keys in the sounds' pages' order: D#4 (b4) the line, C#4 (b3) the events
+# the mute keys in the sounds' pages' order: F#4 (b5) the line, C#4 (b3) the events
 listen
-tapkey b4
+tapkey b5
 wait 100
 expect muted 8
 said LINE
-tapkey b4
+tapkey b5
 tapkey b3
 wait 100
 expect muted 16

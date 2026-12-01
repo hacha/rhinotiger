@@ -80,7 +80,7 @@ tap LFO
 wait 30
 tap LFO
 wait 30
-expect page 10
+expect page 11
 turn ALGO 2
 wait 30
 expect line_riff 1
@@ -89,7 +89,7 @@ wait 30
 expect param62 >30
 tap LFO
 wait 30
-expect page 11
+expect page 12
 turn K2 -10
 wait 30
 expect param56 <70
@@ -113,7 +113,7 @@ tap LFO
 wait 30
 tap LFO
 wait 30
-expect page 10
+expect page 11
 turn ALGO 2
 wait 30
 expect line_riff 1
@@ -122,13 +122,13 @@ wait 30
 expect param62 >30
 tap LFO
 wait 30
-expect page 11
+expect page 12
 turn K2 -10
 wait 30
 expect param56 <70
 tap LFO
 wait 30
-expect page 12
+expect page 13
 turn K1 10
 wait 30
 expect param63 >50

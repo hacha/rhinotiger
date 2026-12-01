@@ -36,16 +36,16 @@ expect muted 0
 # its level by hand
 tap FX
 wait 30
-tapkey b5
+tapkey b4
 wait 100
 expect atm_ride 100
 expect hd_out 0
 expect muted 0
 # again: muted, the hand's
-tapkey b5
+tapkey b4
 wait 100
 expect muted 32
-tapkey b5
+tapkey b4
 wait 100
 expect muted 0
 # from the top, left alone: up again by itself
@@ -67,7 +67,7 @@ tap EDIT
 wait 30
 expect page 14
 shot auto-atmos.png
-turn K1 5
+turn K1 4
 wait 30
 turn K2 -3
 wait 100

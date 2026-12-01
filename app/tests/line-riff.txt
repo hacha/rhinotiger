@@ -14,7 +14,7 @@ tap LFO
 wait 30
 tap LFO
 wait 30
-expect page 10
+expect page 11
 expect line_style 0
 # SPARSE: COLD SIGNAL's phrase, ten steps of the 32; the knobs the sparse line's
 turn ALGO 1
@@ -122,7 +122,7 @@ expect line_style 2
 # LINE 2 (OFF at first) on AUTO
 tap LFO
 wait 30
-expect page 11
+expect page 12
 expect param55 0
 turn K1 1
 wait 30

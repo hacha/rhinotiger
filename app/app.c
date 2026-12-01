@@ -9,7 +9,7 @@
  * Pages, as HYP-1's: SELECT turns through all of them, a button jumps to its own (again: the next of its own) and is
  * lit while one of its pages shows; the rule over the knobs says which page, and where it is among them. Every button
  * but PLAY and REC is a page's. HOME the groove as a whole, SEQ its phases; SEL, ENV and LFO the sounds, whatever
- * their names (the low end, the struck and thrown, the upper), a part's pattern its second page; EDIT the mix. The
+ * their names (the low end; the struck, the thrown and the air; the line), a part's pattern its second page; EDIT the mix. The
  * parts' levels and sends are MIX's only.
  *   1 MAIN (HOME)            the macros: K1..K4 Energy, Detail, Dark, Drift
  *   2 GROOVE (HOME again)    K1..K4 Tempo (the world's, moved), Root, Fills (how often), Sit out (how often a part
@@ -27,23 +27,23 @@
  *   8 PERC (ENV)             K1..K4 Hats, Open (the open hat's length), Clap, Tone (all of it brighter, darker)
  *   9 EVENTS (ENV again)     K1..K4 Density, Runs, Pitch (semitones), Spread (0 the middle; up, wider, and each
  *                            crossing to the other side)
- *  10 LINE (LFO)             K1..K4 Bite (the modulation's height), Decay (its fall), Length, Drive
- *  11 LINE SEQ (LFO again)   K1..K4 Density, Mutate, Range (how far the notes go up), Slide (how many); ALGORITHM
+ *  10 ATMOS (ENV, a third)   K1..K4 Colour, Air, Motion (its sway's speed; past the middle the sway also opens and
+ *                            closes it, more), Depth (how far)
+ *  11 LINE (LFO)             K1..K4 Bite (the modulation's height), Decay (its fall), Length, Drive
+ *  12 LINE SEQ (LFO again)   K1..K4 Density, Mutate, Range (how far the notes go up), Slide (how many); ALGORITHM
  *                            its style (AUTO: each phrase one; SPARSE: the phrase as it was; RIFF: a short cell over
  *                            and over, line.c). On a riff (RIFF, or AUTO's phrase of one) the knobs are its own:
  *                            K1..K4 Density, Mutate, Jump (how far its notes jump), Hold (now and then a note held)
- *  12 LINE 2 (LFO, a third)  the line's second voice, B: K1 Mode (how it shares the phrase: OFF, AUTO, FILL, ANSWER
+ *  13 LINE 2 (LFO, a third)  the line's second voice, B: K1 Mode (how it shares the phrase: OFF, AUTO, FILL, ANSWER
  *                            1/2, ANSWER 1, ANSWER 2, ANSWER 4, CANON), K2 its Level, K3 its Octave (-1 one under A's,
  *                            +0 A's, +1 one over), K4 its Density;
  *                            ALGORITHM its type (A's FM voice: SAME, A's type; or ACID .. CRUSH, the line's)
- *  13 LINE 2 SOUND (LFO, a fourth)  B's sound, moved from A's (50: as A's): K1..K4 Tone (darker, brighter), Decay
+ *  14 LINE 2 SOUND (LFO, a fourth)  B's sound, moved from A's (50: as A's): K1..K4 Tone (darker, brighter), Decay
  *                            (its fall and its notes shorter, longer), Mod (its own: 0 none; low, its modulation
  *                            swinging on the beat's divisions, a wobble; high, fast, its level too, a buzz), Drive
  *                            (LINE's, less, more); ALGORITHM its type, as on LINE 2
  *                            On any LINE page LFO acts as it is let go (tapped: the next); held, the line's
  *                            phrase drawn anew from the next bar
- *  14 ATMOS (LFO, a fifth)   K1..K4 Colour, Air, Motion (its sway's speed; past the middle the sway also opens and
- *                            closes it, more), Depth (how far)
  *  15 MIX (EDIT)             K1 the track (the six parts, as the pages), K2 its level, K3 its send into the echo
  *                            (the kick and the bass: none, not shown), K4 its mute (right on, left off); a strip a
  *                            track, its meter, its level and its send
@@ -68,7 +68,7 @@
  * names it at once. On ECHO (FX) they are the performance instead (dsp/fx.c), and the screen
  * shows them: the white keys a grid of sixteen effects, four rows of four (REPEAT, FILTER, SPACE, MOTION; each row's
  * first key glows, the glow's high there), each while held; the black keys the parts, F#3 G#3 A#3 C#4 D#4 F#4 muted
- * (tapped, again: back; lit while sounding: KICK, BASS, PERC, EVENTS, LINE, ATMOS, the sounds' pages' order), G#4 a
+ * (tapped, again: back; lit while sounding: KICK, BASS, PERC, EVENTS, ATMOS, LINE, the sounds' pages' order), G#4 a
  * fill on the next beat, A#4 half time while held (the kick on 1 and 3, the bass's roll in eighths), C#5 a gap (the
  * last beat to come of a bar silent: before a drop), D#5 the kick and the bass out while held (a break), F#5 every
  * part back. A key does what it did when pressed until let go. */
@@ -221,24 +221,24 @@ void app_init(void)
 }
 
 /* ------------------------------------------------------------------ pages --- */
-/* the pages in the panel's order: HOME the whole (MAIN, GROOVE); SEQ the sections (BREAK, BUILD) and AUTO PLAY (AUTO); the top row's middle four the sounds (SEL the
- * kick and the bass, ENV the percussion, LFO the line, EDIT the events and the atmos); FX the echo; GLO the global.
+/* the pages in the panel's order: HOME the whole (MAIN, GROOVE); SEQ the sections (BREAK, BUILD) and AUTO PLAY (AUTO); the top row's middle three the sounds (SEL the
+ * kick and the bass, ENV the percussion, the events and the atmos, LFO the line's four); EDIT the mix; FX the echo; GLO the global.
  * A button with two or three pages steps through them */
-enum { PG_MAIN, PG_GROOVE, PG_BREAK, PG_BUILD, PG_AUTO, PG_KICK, PG_BASS, PG_PERC, PG_EVENTS, PG_LINE, PG_LINE_SEQ, PG_LINE_B,
-       PG_LINE_BS, PG_ATMOS, PG_MIX, PG_ECHO, PG_GLOBAL, NPAGE };
-static const char *const PAGE_NAME[NPAGE] = {"MAIN", "GROOVE", "BREAK", "BUILD", "AUTO", "KICK", "BASS", "PERC", "EVENTS", "LINE",
-                                             "LINE SEQ", "LINE 2", "LINE 2 SOUND", "ATMOS", "MIX", "ECHO", "GLOBAL"};
-static const uint8_t PAGE_BTN[NPAGE] = {B_HOME, B_HOME, B_SEQ, B_SEQ, B_SEQ, B_SEL, B_SEL, B_ENV, B_ENV, B_LFO, B_LFO, B_LFO, B_LFO, B_LFO, B_EDIT,
+enum { PG_MAIN, PG_GROOVE, PG_BREAK, PG_BUILD, PG_AUTO, PG_KICK, PG_BASS, PG_PERC, PG_EVENTS, PG_ATMOS, PG_LINE, PG_LINE_SEQ,
+       PG_LINE_B, PG_LINE_BS, PG_MIX, PG_ECHO, PG_GLOBAL, NPAGE };
+static const char *const PAGE_NAME[NPAGE] = {"MAIN", "GROOVE", "BREAK", "BUILD", "AUTO", "KICK", "BASS", "PERC", "EVENTS", "ATMOS",
+                                             "LINE", "LINE SEQ", "LINE 2", "LINE 2 SOUND", "MIX", "ECHO", "GLOBAL"};
+static const uint8_t PAGE_BTN[NPAGE] = {B_HOME, B_HOME, B_SEQ, B_SEQ, B_SEQ, B_SEL, B_SEL, B_ENV, B_ENV, B_ENV, B_LFO, B_LFO, B_LFO, B_LFO, B_EDIT,
                                         B_FX, B_GLO};
 /* MIX's tracks: the parts (PART_*), each its level, its send into the echo (-1: none, the kick's and the bass's low
  * end kept out of it) and its mute */
 #define NTRACK NPART
-/* (in the sounds' pages' order: the events before the line) */
-static const int8_t TRACK_PART[NTRACK] = {PART_KICK, PART_BASS, PART_PERC, PART_EVENTS, PART_LINE, PART_ATMOS};
-static const char *const TRACK_NAME[NTRACK] = {"KICK", "BASS", "PERC", "EVENTS", "LINE", "ATMOS"};
-static const int8_t TRACK_LEVEL[NTRACK] = {P_KICK_LEVEL, P_BASS_LEVEL, P_PERC_LEVEL, P_EV_LEVEL, P_LINE_LEVEL,
-                                           P_ATMOS_LEVEL};
-static const int8_t TRACK_SEND[NTRACK] = {-1, -1, P_PERC_SEND, P_EV_ECHO, P_LINE_SEND, P_ATMOS_WASH};
+/* (in the sounds' pages' order: the events, the atmos, then the line) */
+static const int8_t TRACK_PART[NTRACK] = {PART_KICK, PART_BASS, PART_PERC, PART_EVENTS, PART_ATMOS, PART_LINE};
+static const char *const TRACK_NAME[NTRACK] = {"KICK", "BASS", "PERC", "EVENTS", "ATMOS", "LINE"};
+static const int8_t TRACK_LEVEL[NTRACK] = {P_KICK_LEVEL, P_BASS_LEVEL, P_PERC_LEVEL, P_EV_LEVEL, P_ATMOS_LEVEL,
+                                           P_LINE_LEVEL};
+static const int8_t TRACK_SEND[NTRACK] = {-1, -1, P_PERC_SEND, P_EV_ECHO, P_ATMOS_WASH, P_LINE_SEND};
 static uint8_t mix_track;                /* MIX's K1: the track K2 and K3 act on */
 /* the performance's keys (ECHO), and the parts muted (ECHO's black keys, MIX's K4) */
 enum { ROLE_EVENT, ROLE_FX, ROLE_BLACK };
@@ -260,11 +260,11 @@ static int page_par(int p, int k)
         {P_BASS_BITE, P_BASS_DECAY, P_BASS_LEN, P_BASS_DRIVE},   /* (as LINE's) */
         {P_HATS, P_PERC_OPEN, P_CLAP, P_HAT_TONE},   /* (TONE: all of it, the clap's too) */
         {P_EV_DENSITY, P_EV_RUNS, P_EV_PITCH, P_EV_SPREAD},
+        {P_ATMOS_COLOUR, P_ATMOS_AIR, P_ATMOS_MOTION, P_ATMOS_DEPTH},
         {P_LINE_BITE, P_LINE_DECAY, P_LINE_LEN, P_LINE_DRIVE},
         {P_LINE_DENSITY, P_LINE_MUTATE, P_LINE_RANGE, P_LINE_SLIDE},
         {P_LB_MODE, P_LB_LEVEL, P_LB_OCT, P_LB_DENSITY},   /* LINE 2: the line's second voice */
         {P_LB_TONE, P_LB_DECAY, P_LB_MOD, P_LB_DRIVE},   /* LINE 2 SOUND: its sound */
-        {P_ATMOS_COLOUR, P_ATMOS_AIR, P_ATMOS_MOTION, P_ATMOS_DEPTH},
         {-1, -1, -1, -1},                                /* MIX: K1 the track, K2 its level, K3 its send, K4 its mute */
         {P_ECHO_FB, P_ECHO_TONE, P_ECHO_TIME, P_ECHO_LEVEL},
         {-1, -1, -1, -1},
@@ -789,8 +789,8 @@ static int key_place(int k)              /* its place among the white keys, or a
 }
 enum { BK_MUTE0 = 0, BK_FILL = 6, BK_HALF, BK_GAP, BK_NOLOW, BK_ALL, NBK };
 static const char *const PART_NAME[NPART] = {"KICK", "BASS", "PERC", "LINE", "EVENTS", "ATMOS"};
-/* the mute keys' parts, in the sounds' pages' order (the events before the line) */
-static const int8_t BK_PART[BK_FILL] = {PART_KICK, PART_BASS, PART_PERC, PART_EVENTS, PART_LINE, PART_ATMOS};
+/* the mute keys' parts, in the sounds' pages' order (the events, the atmos, then the line) */
+static const int8_t BK_PART[BK_FILL] = {PART_KICK, PART_BASS, PART_PERC, PART_EVENTS, PART_ATMOS, PART_LINE};
 static const char *const FX_ROW[4] = {"REPEAT", "FILTER", "SPACE", "MOTION"};
 
 
@@ -1491,7 +1491,7 @@ static void draw_mix(uint32_t now)
         cap = y0 + h - 2 - cap * (h - 4) / 100;
         cv_rect(x + 14, cap, 10, 3, f && lit ? C_WHITE : mu ? C_GRAY : part_txt(hue, v));
         {
-            static const char *const SHORT[NTRACK] = {"KICK", "BASS", "PERC", "EVT", "LINE", "ATM"};
+            static const char *const SHORT[NTRACK] = {"KICK", "BASS", "PERC", "EVT", "ATM", "LINE"};
             const char *nm = SHORT[i];       /* (a strip's width) */
             int32_t tw = text_w(&FONT_XS, nm);
             cv_text(x + 12 - tw / 2, 110, &FONT_XS, nm, mu ? C_LINE : f ? C_WHITE : part_txt(hue, 190));
@@ -1617,7 +1617,7 @@ static void draw_rule(void)
         xs = 6;
         xs = cv_text(xs, 0, &FONT_XS, ui.page == PG_GROOVE ? ps_bass_shape_name(ps_bass_shape_now())
                                                            : ps_echo_kind_name(ps_echo_kind_now()), C_HI) + 6;
-    } else if (((ui.page >= PG_KICK && ui.page <= PG_ATMOS) || ui.page == PG_MIX) && ps_ntypes(algo_part()) > 1) {
+    } else if (((ui.page >= PG_KICK && ui.page <= PG_LINE_BS) || ui.page == PG_MIX) && ps_ntypes(algo_part()) > 1) {
         /* a part's page, or MIX's track: its type */
         int part = algo_part();
         xs = 6;
@@ -1872,7 +1872,7 @@ int app_expect(const char *what, int *got)
 {
     if (!strcmp(what, "world"))
         *got = ps_world_now();
-    else if (!strcmp(what, "page"))          /* 0 MAIN .. 12 LINE 2 SOUND, 13 ATMOS, 14 MIX, 15 ECHO, 16 GLOBAL (PG_*) */
+    else if (!strcmp(what, "page"))          /* 0 MAIN .. 8 EVENTS, 9 ATMOS, 10 LINE .. 13 LINE 2 SOUND, 14 MIX, 15 ECHO, 16 GLOBAL (PG_*) */
         *got = ui.page;
     else if (!strcmp(what, "bar"))           /* bars since PLAY */
         *got = ps_bar();
@@ -2006,7 +2006,7 @@ int app_expect(const char *what, int *got)
         *got = ps_stat(2);
     else if (!strncmp(what, "meter", 5))     /* meterN: part N's peak, held (psy.h), 0..255 */
         *got = ps_ui.meter[atoi(what + 5) % NPART];
-    else if (!strcmp(what, "track"))         /* MIX's track (K1): 0..5 (KICK BASS PERC EVENTS LINE ATMOS) */
+    else if (!strcmp(what, "track"))         /* MIX's track (K1): 0..5 (KICK BASS PERC EVENTS ATMOS LINE) */
         *got = mix_track;
     else if (!strcmp(what, "kits"))          /* kits taken (MAIN's ALGORITHM) */
         *got = ps_ui.kits;

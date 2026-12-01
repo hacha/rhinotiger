@@ -32,14 +32,14 @@ expect take 0
 # the LINE, out by the set (dark on ECHO), tapped there: back, not muted; tapped again: muted, the hand's
 tap FX
 wait 30
-tapkey b4
+tapkey b5
 wait 100
 expect muted 0
 expect hd_out 0
-tapkey b4
+tapkey b5
 wait 100
 expect muted 8
-tapkey b4
+tapkey b5
 wait 100
 expect muted 0
 expect hd_out 0

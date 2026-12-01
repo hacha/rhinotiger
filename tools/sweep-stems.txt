@@ -43,8 +43,8 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
+tapkey b3
 tapkey b4
-tapkey b5
 wait 200
 wav clk-swamp-line.wav
 wait 12000
@@ -54,7 +54,7 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
-tapkey b3
+tapkey b4
 tapkey b5
 wait 200
 wav clk-swamp-events.wav
@@ -66,7 +66,7 @@ tapkey b0
 tapkey b1
 tapkey b2
 tapkey b3
-tapkey b4
+tapkey b5
 wait 200
 wav clk-swamp-atmos.wav
 wait 12000
@@ -115,8 +115,8 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
+tapkey b3
 tapkey b4
-tapkey b5
 wait 200
 wav clk-roots-line.wav
 wait 12000
@@ -126,7 +126,7 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
-tapkey b3
+tapkey b4
 tapkey b5
 wait 200
 wav clk-roots-events.wav
@@ -138,7 +138,7 @@ tapkey b0
 tapkey b1
 tapkey b2
 tapkey b3
-tapkey b4
+tapkey b5
 wait 200
 wav clk-roots-atmos.wav
 wait 12000
@@ -187,8 +187,8 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
+tapkey b3
 tapkey b4
-tapkey b5
 wait 200
 wav clk-cold-line.wav
 wait 12000
@@ -198,7 +198,7 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
-tapkey b3
+tapkey b4
 tapkey b5
 wait 200
 wav clk-cold-events.wav
@@ -210,7 +210,7 @@ tapkey b0
 tapkey b1
 tapkey b2
 tapkey b3
-tapkey b4
+tapkey b5
 wait 200
 wav clk-cold-atmos.wav
 wait 12000
@@ -259,8 +259,8 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
+tapkey b3
 tapkey b4
-tapkey b5
 wait 200
 wav clk-rubber-line.wav
 wait 12000
@@ -270,7 +270,7 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
-tapkey b3
+tapkey b4
 tapkey b5
 wait 200
 wav clk-rubber-events.wav
@@ -282,7 +282,7 @@ tapkey b0
 tapkey b1
 tapkey b2
 tapkey b3
-tapkey b4
+tapkey b5
 wait 200
 wav clk-rubber-atmos.wav
 wait 12000
@@ -331,8 +331,8 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
+tapkey b3
 tapkey b4
-tapkey b5
 wait 200
 wav clk-black-line.wav
 wait 12000
@@ -342,7 +342,7 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
-tapkey b3
+tapkey b4
 tapkey b5
 wait 200
 wav clk-black-events.wav
@@ -354,7 +354,7 @@ tapkey b0
 tapkey b1
 tapkey b2
 tapkey b3
-tapkey b4
+tapkey b5
 wait 200
 wav clk-black-atmos.wav
 wait 12000
@@ -403,8 +403,8 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
+tapkey b3
 tapkey b4
-tapkey b5
 wait 200
 wav clk-copper-line.wav
 wait 12000
@@ -414,7 +414,7 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
-tapkey b3
+tapkey b4
 tapkey b5
 wait 200
 wav clk-copper-events.wav
@@ -426,7 +426,7 @@ tapkey b0
 tapkey b1
 tapkey b2
 tapkey b3
-tapkey b4
+tapkey b5
 wait 200
 wav clk-copper-atmos.wav
 wait 12000
@@ -475,8 +475,8 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
+tapkey b3
 tapkey b4
-tapkey b5
 wait 200
 wav clk-glass-line.wav
 wait 12000
@@ -486,7 +486,7 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
-tapkey b3
+tapkey b4
 tapkey b5
 wait 200
 wav clk-glass-events.wav
@@ -498,7 +498,7 @@ tapkey b0
 tapkey b1
 tapkey b2
 tapkey b3
-tapkey b4
+tapkey b5
 wait 200
 wav clk-glass-atmos.wav
 wait 12000
@@ -547,8 +547,8 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
+tapkey b3
 tapkey b4
-tapkey b5
 wait 200
 wav clk-chrome-line.wav
 wait 12000
@@ -558,7 +558,7 @@ wait 50
 tapkey b0
 tapkey b1
 tapkey b2
-tapkey b3
+tapkey b4
 tapkey b5
 wait 200
 wav clk-chrome-events.wav
@@ -570,7 +570,7 @@ tapkey b0
 tapkey b1
 tapkey b2
 tapkey b3
-tapkey b4
+tapkey b5
 wait 200
 wav clk-chrome-atmos.wav
 wait 12000

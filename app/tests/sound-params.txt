@@ -72,7 +72,7 @@ turn K4 -25
 # LINE: Drive up
 tap LFO
 wait 30
-expect page 9
+expect page 10
 turn K4 40
 wait 30
 expect param49 80
@@ -81,15 +81,13 @@ said DRIVE
 wait 3200
 turn K4 -40
 # ATMOS: Motion fast, Depth deep
-tap LFO
+tap ENV
 wait 30
-tap LFO
+tap ENV
 wait 30
-tap LFO
-wait 30
-tap LFO
-wait 30
-expect page 13
+tap ENV
+wait 60
+expect page 9
 turn K3 25
 turn K4 25
 wait 30
