@@ -20,7 +20,7 @@ tap LFO
 wait 30
 expect page 11
 said LINE 2
-# OFF at first; AUTO, one of the six ways; OFF again, B silent, A as it always was
+# OFF at first; AUTO, one of the six ways (or a phrase's rest); OFF again, B silent, A as it always was
 expect param55 0
 expect lb_mode 0
 turn K1 1
@@ -124,14 +124,15 @@ turn K3 1
 wait 30
 expect param57 1
 said +1 OCT
-# AUTO: one of the six each phrase
+# AUTO: one of the six each phrase, or a rest (here the next phrase's: B silent)
 turn K1 -6
 wait 30
 said AUTO
 expect param55 1
 expect lb_mode >1
 wait 13000
-expect lb_mode >1
+expect lb_mode 0
+expect lb_on 0
 # OFF: B's notes stop
 turn K1 -1
 wait 30

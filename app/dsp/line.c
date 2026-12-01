@@ -468,21 +468,30 @@ static void lb_draw_step(uint32_t i)
     ln.b_on[i] = (uint16_t)(lb_rnd() % 1000u);
     ln.b_var[i] = (uint8_t)(lb_rnd() % 100u);
 }
-static void lb_choose(void)            /* AUTO: this phrase's way (not the last again, mostly) */
+#define LB_AUTO_OFF 50u               /* AUTO: B resting a phrase, of 100 */
+static const uint8_t LB_WAY[6] = {LB_FILL, LB_ANS_H, LB_ANS_B, LB_ANS_2, LB_ANS_4, LB_CANON},
+                     LB_CHANCE[6] = {20, 10, 20, 20, 15, 15};   /* (when it plays) */
+static int lb_draw_way(int lo, int hi, int not)   /* one of LB_WAY[lo..hi), by LB_CHANCE, not the one at not */
 {
-    static const uint8_t WAY[6] = {LB_FILL, LB_ANS_H, LB_ANS_B, LB_ANS_2, LB_ANS_4, LB_CANON},
-                         CHANCE[6] = {20, 20, 10, 20, 15, 15};
-    int k, r = (int)(lb_rnd() % 100u), m = LB_ANS_H;
-    for (k = 0; k < 6; k++)
-        if ((r -= CHANCE[k]) < 0) {
-            m = WAY[k];
+    int k, sum = 0, r;
+    for (k = lo; k < hi; k++)
+        sum += k == not ? 0 : LB_CHANCE[k];
+    r = (int)(lb_rnd() % (uint32_t)sum);
+    for (k = lo; k < hi; k++)
+        if (k != not && (r -= LB_CHANCE[k]) < 0)
             break;
-        }
-    if (m == ln.auto_last && lb_rnd() % 100u < 70u)
-        m = WAY[(k + 1 + lb_rnd() % 5u) % 6u];
-    if (ln_riff() && (m == LB_FILL || m == LB_CANON))   /* over a riff: answers (A rests near none, so no FILL; two riffs
-                                                         * at once, too many) */
-        m = WAY[1u + lb_rnd() % 4u];
+    return k < hi ? k : hi - 1;
+}
+static void lb_choose(void)            /* AUTO: this phrase's way (not the last again, mostly), or a rest */
+{
+    int lo = ln_riff() ? 1 : 0, hi = ln_riff() ? 5 : 6, k, m = LB_OFF;   /* over a riff: answers (A rests near none,
+                                                                         * so no FILL; two riffs at once, too many) */
+    if (lb_rnd() % 100u >= LB_AUTO_OFF) {
+        k = lb_draw_way(lo, hi, -1);
+        if (LB_WAY[k] == ln.auto_last && lb_rnd() % 100u < 70u)
+            k = lb_draw_way(lo, hi, k);
+        m = LB_WAY[k];
+    }
     ln.auto_mode = ln.auto_last = (uint8_t)m;
 }
 

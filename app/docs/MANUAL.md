@@ -464,7 +464,7 @@ lane on the screen shows B's notes where A rests, dimmer and thinner.
 | Mode | What B does |
 | --- | --- |
 | OFF | B is silent. The line is A alone, its notes alternating slightly left and right. |
-| AUTO | One of FILL, ANSWER 1/2, ANSWER 1, ANSWER 2, ANSWER 4 and CANON is chosen at each phrase (8 bars), seldom the same twice running. |
+| AUTO | One of FILL, ANSWER 1/2, ANSWER 1, ANSWER 2, ANSWER 4 and CANON is chosen at each phrase (8 bars), seldom the same twice running (ANSWER 1 and 2 the most, ANSWER 1/2 the least); half the phrases, none: the second voice rests. |
 | FILL | B plays on some of the sixteenths where A rests, so the two together sound like one busier line. B's note is A's last note, an octave above it, or A's next note. |
 | ANSWER 1/2 | Call and response every half bar. A plays only in the first half of each bar. B answers in the second half, with A's rhythm and notes from half a bar before, a few of them changed (A's previous note, or the root). |
 | ANSWER 1 | The same, a bar each: A the first bar of the two-bar phrase, B the second. |
