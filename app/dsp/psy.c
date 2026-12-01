@@ -329,7 +329,8 @@ static struct {
     float b_floor;                     /* DECAY under 50: what stays of the bite, of the world's (1: all) */
     float b_len;                       /* LENGTH: its notes', of the world's */
     float o_len;                       /* OPEN: the open hat's length, of its type's (50: 1) */
-    float l_drive, l_cmp;              /* the line's DRIVE (0: none), its loudness kept */
+    float l_wet, l_k, l_g;             /* the line's DRIVE: its layer's share (0: none), its shaper's gain, the
+                                        * voice's level kept */
     float lb_tone, lb_nz_g, lb_zap;    /* LINE 2 SOUND's TONE: B's brightness (1: its type's own); NOISE's level kept
                                         * as its band widens; ZAP's modulation staying (0: none) */
     float lb_dep, lb_inc, lb_am;       /* MOD: its swing's depth (0: none), its step (turns a sample), the level's
@@ -1990,8 +1991,9 @@ static void coefs(const world_t *w)    /* as a block begins: what changes slowly
         cf.b_len = v <= 50 ? fm_exp2f((float)(v - 50) / 25.0f) : 1.0f + (0.95f / w->gate - 1.0f) * (float)(v - 50) / 50.0f;
     }
     cf.o_len = fm_exp2f((float)(par[P_PERC_OPEN] - 50) / 25.0f);   /* x0.25 .. x4 */
-    cf.l_drive = par[P_LINE_DRIVE] ? 1.0f + 0.08f * (float)par[P_LINE_DRIVE] : 0.0f;   /* x1 .. x9 into a tanh */
-    cf.l_cmp = cf.l_drive > 0.0f ? fm_powf(cf.l_drive, -0.3f) / fm_tanhf(cf.l_drive) : 1.0f;
+    cf.l_wet = (float)par[P_LINE_DRIVE] / 100.0f;
+    cf.l_k = 1.0f + 3.0f * cf.l_wet;   /* x1 .. x4 into the tanh */
+    cf.l_g = 1.0f / (1.0f + cf.l_wet * (0.4f + 0.6f * cf.l_wet));   /* (the layer's adding: by RMS, a riff alone) */
     {   /* LINE 2 SOUND: TONE x0.31 .. x3.2 (50: the type's own); MOD 1..59 a swing on a beat's divisions (1/8, 1/8T,
          * 1/16, 1/16T, 1/32), deeper as it turns, 60..100 from 1/32's rate up two octaves (20 .. 80 Hz at 150 bpm),
          * the level swung too, more: a buzz; DRIVE as LINE's */

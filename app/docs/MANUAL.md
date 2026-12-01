@@ -419,7 +419,8 @@ drawn at random from the world's scale, and its movement is on LINE SEQ. A secon
 - BITE (default 50): how hard each note bites at its start, from muted to bright.
 - DECAY (default 50): how fast that bite fades, from quick to a long swell.
 - LENGTH (default 50): how long each note is, from clipped to long.
-- DRIVE (default 0): how hard it is driven. At 0 it is clean.
+- DRIVE (default 0): a thicker, grittier layer under the line, a squelch an octave down, more of it and harsher as
+  you turn it up. The note's pitch stays clear and the line stays as loud. At 0 it is the clean voice alone.
 
 ALGORITHM picks the type.
 

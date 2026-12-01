@@ -25,7 +25,10 @@
  *
  * The voice: the modulation falls from the accent's height to the world's floor (Bite: both higher or lower; Decay:
  * the fall slower or quicker; a wah in some worlds: it swings with the note); the pitch glides on a slide; the note's length is Length's share of its step. Over 150 Hz only: a low
- * line's growl is its harmonics, the sub stays the kick's and the bass's.
+ * line's growl is its harmonics, the sub stays the kick's and the bass's. Drive: a layer under it, more as it rises,
+ * driven harder: the same modulation an octave down, its carrier fed back (a saw's edge, squelching) and leaning
+ * into a tanh, cut under a little over half the note (its own fundamental gone, the note's pitch stays the voice's;
+ * what is left, its body); the two as loud as the voice alone.
  *
  * Its types (ALGORITHM on the LINE page), each from the world's voice, taken at a note's start:
  *   ACID   the world's own
@@ -55,7 +58,16 @@ typedef struct {                       /* a voice: A the line's own, B its answe
     float lp;
     float pan, pan_to;                 /* left and right now, gliding to the note's (over a sounding note: no step) */
     hp2_t hp[2];                       /* over 150 Hz, 24 dB an octave: under it the kick's and the bass's */
+    float dc, dm, dfb, dlp, dhp_a;     /* DRIVE's layer (A): its carrier's and modulator's phases, the carrier fed
+                                        * back, its low-pass, its low cut's coefficient (the note's) */
+    hp2_t dhp[2];
 } ln_voice_t;
+#define GRIT_BIAS 0.4f                 /* DRIVE's layer's tanh's lean, */
+#define GRIT_BIAS0 0.379949f           /* tanh(GRIT_BIAS): its rest taken off */
+#define LN_DOWN 0.5f                   /* DRIVE's layer: an octave under the note, */
+#define LN_DCUT 0.55f                  /* cut under a little over half the note (its own fundamental mostly gone: the
+                                        * note's pitch stays; what is left, the body) */
+#define LN_DLEVEL 2.2f
 typedef struct {                       /* B's voice: a synth of its own (LINE 2's types, below), not A's FM */
     float t, gate;                     /* seconds since the note (< 0: silent), its length */
     float amp, env, env_k;             /* the level following the envelope; the type's fall, a sample's */
@@ -482,10 +494,11 @@ static void ln_strike(const world_t *w, ln_voice_t *v, int type, float f, int ac
     float bite = (float)par[P_LINE_BITE] / 50.0f, d = (float)par[P_LINE_DECAY],   /* (50: the world's, as it was) */
           ms = w->line_ms * (d >= 50.0f ? 1.0f + (d - 50.0f) / 12.5f : 0.25f + 0.75f * d / 50.0f);   /* x0.25 .. x5 */
     v->inc_to = f;
+    v->dhp_a = fm_expf(-6.2831853f * fm_maxf(LN_DCUT * f * PS_SR, 150.0f) / PS_SR);
     if (!glide) {
         v->inc = f;
         if (!sounding)                 /* from silence: from the same place; over a sounding note: on from where it is */
-            v->cph = v->mph = 0.0f;
+            v->cph = v->mph = v->dc = v->dm = 0.0f;
     }
     v->t = 0.0f;
     v->gate = step_s * (slides ? 1.05f : w->line_gate * (0.4f + 1.2f * (float)par[P_LINE_LEN] / 100.0f));
@@ -673,11 +686,26 @@ static float ln_voice(ln_voice_t *v, float dt, float *l, float *r)   /* a voice'
     }
     if (v->drive > 0.0f)               /* (GROWL) */
         x = fm_tanhf(x * v->drive) * (1.0f / 0.987f);
-    if (cf.l_drive > 0.0f)             /* DRIVE: over the type's, the peaks kept and a little under (denser) */
-        x = fm_tanhf(x * cf.l_drive) * cf.l_cmp;
     v->t += dt;
-    v->lp += (x - v->lp) * 0.6f;
-    x = hp2(&v->hp[1], hp2(&v->hp[0], v->lp, HP150), HP150) * 0.22f * v->gain;
+    if (cf.l_wet > 0.0f) {             /* DRIVE: a squelch under the note, heard with it (the type's voice a little
+                                        * under it), the two kept as loud as the voice alone */
+        float di = v->inc * LN_DOWN, d;
+        d = fm_sin_turns(v->dc + 2.0f * idx * fm_sin_turns(v->dm) * 0.159155f + 0.22f * v->dfb);
+        v->dfb = 0.5f * (v->dfb + d);  /* (fed back, its last two averaged: a saw's edge) */
+        if ((v->dc += di) >= 1.0f)
+            v->dc -= 1.0f;
+        if ((v->dm += di) >= 1.0f)
+            v->dm -= 1.0f;
+        d = fm_tanhf(d * cf.l_k + GRIT_BIAS) - GRIT_BIAS0;   /* leaning: its evens, a rasp */
+        v->dlp += (d * env - v->dlp) * 0.85f;
+        d = hp2(&v->dhp[1], hp2(&v->dhp[0], v->dlp, v->dhp_a), v->dhp_a) * LN_DLEVEL * cf.l_wet;
+        v->lp += (x - v->lp) * 0.6f;
+        x = (hp2(&v->hp[1], hp2(&v->hp[0], v->lp, HP150), HP150) * (1.0f - 0.3f * cf.l_wet) + d) * 0.22f * cf.l_g
+            * v->gain;
+    } else {
+        v->lp += (x - v->lp) * 0.6f;
+        x = hp2(&v->hp[1], hp2(&v->hp[0], v->lp, HP150), HP150) * 0.22f * v->gain;
+    }
     v->pan += (v->pan_to - v->pan) * 0.003f;   /* ~8 ms */
     *l += x * (1.0f - v->pan);
     *r += x * (1.0f + v->pan);
@@ -872,7 +900,7 @@ static float lb_voice(float dt, float *l, float *r)   /* B's sample into l, r; r
     v->t += dt;
     if (cf.lb_am > 0.0f)               /* MOD, fast: the level swung too */
         x *= 1.0f - cf.lb_am * (0.5f + 0.5f * sw);
-    if (cf.lb_drive > 0.0f)            /* DRIVE, as the line's */
+    if (cf.lb_drive > 0.0f)            /* DRIVE: a tanh, its loudness kept */
         x = fm_tanhf(x * cf.lb_drive) * cf.lb_cmp;
     x = hp2(&v->hp[1], hp2(&v->hp[0], x * env, HP150), HP150) * 0.22f * LB_TYPE[v->type].gain;
     v->pan += (v->pan_to - v->pan) * 0.003f;
