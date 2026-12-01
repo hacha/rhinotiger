@@ -420,8 +420,8 @@ static int au_turn(int p, int step)
     int v, w = ps_world_now();
     au.hold[p] = au.bar + AU_HOLD;
     if (p == P_TEMPO) {
-        au.bpm = fm_clampf(au.bpm + (float)step, 125.0f, 206.0f);   /* (all the worlds' reach) */
-        au.bpm = (float)(int)(au.bpm + 0.5f);
+        au.bpm = fm_clampf((float)ps_bpm() + (float)step, 125.0f, 206.0f);   /* (from the tempo shown, a whole one a
+                                                     * detent: not the set's glide between them; all the worlds' reach) */
         au_push();
         return 1;
     }
