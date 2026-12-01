@@ -17,12 +17,12 @@ it: back it up first.
 
 | Control | Does |
 |---|---|
-| SELECT | turns through the 15 pages, MAIN to GLOBAL |
+| SELECT | turns through the 16 pages, MAIN to GLOBAL |
 | HOME | MAIN: the four macros Energy, Detail, Dark, Drift; again: GROOVE (Tempo, Root, Fills, Sit out) |
 | SEQ | BREAK (Breaks, Length, Gap, Morph); again: BUILD (type, ending, length); again: AUTO (AUTO PLAY, Minutes, Seed, Perform) |
 | SEL | KICK (Tune, Drive, Punch, Decay); again: BASS (Bite, Decay, Length, Drive) |
 | ENV | PERC (Hats, Open, Clap, Tone); again: EVENTS (Density, Runs, Pitch, Spread) |
-| LFO | LINE (Bite, Decay, Length, Drive); again: LINE SEQ (Density, Mutate, Range, Slide); again: ATMOS (Colour, Air, Motion, Depth). Held on LINE or LINE SEQ: the phrase is drawn anew |
+| LFO | LINE (Bite, Decay, Length, Drive); again: LINE SEQ (Density, Mutate, Range, Slide); again: LINE 2 (Mode, Level, Octave, Density); again: ATMOS (Colour, Air, Motion, Depth). Held on LINE, LINE SEQ or LINE 2: the phrase is drawn anew |
 | EDIT | MIX: a part's Level, Send and Mute |
 | FX | ECHO (Feedback, Tone, Time, Level); the keys play the effects |
 | GLO | GLOBAL (Lights, Theme, CPU); SAVE here keeps everything, held: the defaults |

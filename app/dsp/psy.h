@@ -49,6 +49,16 @@ enum { P_ENERGY, P_DETAIL, P_DARK, P_DRIFT,                  /* MAIN: the macros
                                                               * left and right; the atmos's sway, how fast and how deep */
        P_MORPH,                                              /* BREAK's K4: how often the kit changes on its own (a
                                                               * drop's, a long groove's 32-bar block's) */
+       P_LB_MODE, P_LB_LEVEL, P_LB_OCT, P_LB_DENSITY,        /* LINE 2: the line's second voice, B, and how it shares
+                                                              * the phrase with the first (line.c: OFF, AUTO, FILL,
+                                                              * ANSWER half a bar, a bar, 2, 4, CANON); its level, its octave
+                                                              * (-1 under A's, 0 A's, 1 over), how many of its notes */
+       P_RF_DENSITY, P_RF_MUTATE, P_RF_JUMP, P_RF_HOLD,      /* LINE SEQ on a riff (STYLE): its own Density, Mutate;
+                                                              * how it jumps, now and then a note held */
+       P_LB_TONE, P_LB_DECAY, P_LB_MOD, P_LB_DRIVE,          /* LINE 2 SOUND: B's tone (brighter, darker), its fall
+                                                              * (quicker, slower), a modulation swinging it (0 none;
+                                                              * low, a wobble on the beat's divisions; high, fast, a
+                                                              * buzz), driven (0: clean) */
        P_NPARAMS };
 typedef struct {
     const char *name;
@@ -162,6 +172,20 @@ int ps_type_now(int part);
 int ps_ntypes(int part);
 const char *ps_type_name(int part, int t);
 void ps_line_new(void);                /* the line's phrase drawn anew as the next bar begins */
+/* the line's second voice, B (LINE 2): its type (a synth of its own: PS_NLBTYPE of them; ALGORITHM on LINE 2), and
+ * its MODE's names */
+#define PS_NLBTYPE 6
+void ps_line_b_type(int t);
+int ps_line_b_type_now(void);
+const char *ps_line_b_type_name(int t);
+#define PS_NLBMODE 8
+const char *ps_lb_mode_name(int v);
+#define PS_NLSTYLE 3                   /* the line's style (LINE SEQ's ALGORITHM): AUTO (each phrase one), SPARSE (its
+                                        * phrase as it was), RIFF (a short cell over and over, line.c: LINE SEQ's knobs then its own) */
+void ps_line_style(int v);
+int ps_line_style_now(void);
+int ps_line_riff_now(void);            /* the line a riff now (RIFF, or AUTO's this phrase): LINE SEQ's knobs its own */
+const char *ps_line_style_name(int v);
 /* the kit (ALGORITHM on MAIN): turns forward, another type for one part or a few of those heard, as the next bar
  * begins (the turns of a bar together: more, more parts, up to three); the groove one of them (another shape for four
  * bars, GROOVE's staying); back, the kit before (up to eight). ps_ui.kit_parts: bit
@@ -194,7 +218,13 @@ int ps_stat(int which);                /* 0 events begun, 1 thrown and remembere
                                         * (2), HALF held (4); AUTO PLAY's hands: 9 its effects (1 << the grid's), 10 its
                                         * parts out, 11 half time (1), a fill (2), a gap (4) of its now, 12 its throws so
                                         * far, 13 the white keys' sounds it throws just now, 1 << 0..15, 14 its ride of the atmos's level, x100 (its parts out, 10:
-                                        * the atmos too while that is under half) */
+                                        * the atmos too while that is under half); the line's second voice (LINE 2):
+                                        * 15 its steps on now (of the 32), 16 its way now (AUTO's chosen: 0 OFF, 2
+                                        * FILL, 3 ANSWER half a bar, 4 a bar, 5 two, 6 four, 7 CANON), 17 its notes so far, 18 the
+                                        * steps both voices sound on now, 19 A's steps on as B's way lets them; 20 the
+                                        * line a riff now (LINE SEQ's STYLE), 21 its steps on jumping off the pedal, 22
+                                        * its steps on doubled (32nds), 23 its style now (1 SPARSE, 2 RIFF), 24 the riff's
+                                        * held notes */
 const char *ps_event_name(int type);
 int ps_rhythm(void);                   /* the black key held whose rhythm the white keys throw on (-1: none) */
 void ps_rec(int on);                   /* REC: tapped (1), a take of the keys from the next bar, four bars at most (again

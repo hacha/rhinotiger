@@ -28,22 +28,32 @@
  *   9 EVENTS (ENV again)     K1..K4 Density, Runs, Pitch (semitones), Spread (0 the middle; up, wider, and each
  *                            crossing to the other side)
  *  10 LINE (LFO)             K1..K4 Bite (the modulation's height), Decay (its fall), Length, Drive
- *  11 LINE SEQ (LFO again)   K1..K4 Density, Mutate, Range (how far the notes go up), Slide (how many)
- *                            On either LINE page LFO acts as it is let go (tapped: the next); held, the line's
+ *  11 LINE SEQ (LFO again)   K1..K4 Density, Mutate, Range (how far the notes go up), Slide (how many); ALGORITHM
+ *                            its style (AUTO: each phrase one; SPARSE: the phrase as it was; RIFF: a short cell over
+ *                            and over, line.c). On a riff (RIFF, or AUTO's phrase of one) the knobs are its own:
+ *                            K1..K4 Density, Mutate, Jump (how far its notes jump), Hold (now and then a note held)
+ *  12 LINE 2 (LFO, a third)  the line's second voice, B: K1 Mode (how it shares the phrase: OFF, AUTO, FILL, ANSWER
+ *                            1/2, ANSWER 1, ANSWER 2, ANSWER 4, CANON), K2 its Level, K3 its Octave (-1 one under A's,
+ *                            +0 A's, +1 one over), K4 its Density;
+ *                            ALGORITHM its type (a synth of its own: PLUCK, BLIP, BUZZ, SQUELCH, ZAP, NOISE)
+ *  13 LINE 2 SOUND (LFO, a fourth)  B's sound: K1..K4 Tone (brighter, darker), Decay (its fall; over the middle
+ *                            longer notes too), Mod (0 none; low, its tone swinging on the beat's divisions, a
+ *                            wobble; high, fast, its level too, a buzz), Drive; ALGORITHM its type, as on LINE 2
+ *                            On any LINE page LFO acts as it is let go (tapped: the next); held, the line's
  *                            phrase drawn anew from the next bar
- *  12 ATMOS (LFO, a third)   K1..K4 Colour, Air, Motion (its sway's speed; past the middle the sway also opens and
+ *  14 ATMOS (LFO, a fifth)   K1..K4 Colour, Air, Motion (its sway's speed; past the middle the sway also opens and
  *                            closes it, more), Depth (how far)
- *  13 MIX (EDIT)             K1 the track (the six parts, as the pages), K2 its level, K3 its send into the echo
+ *  15 MIX (EDIT)             K1 the track (the six parts, as the pages), K2 its level, K3 its send into the echo
  *                            (the kick and the bass: none, not shown), K4 its mute (right on, left off); a strip a
  *                            track, its meter, its level and its send
- *  14 ECHO (FX)              K1..K4 Feedback, Tone, Time, Level (the return)
- *  15 GLOBAL (GLO)           K1..K2 Lights (the buttons' glow), Theme (the screen's colours and how they move: NEON,
+ *  16 ECHO (FX)              K1..K4 Feedback, Tone, Time, Level (the return)
+ *  17 GLOBAL (GLO)           K1..K2 Lights (the buttons' glow), Theme (the screen's colours and how they move: NEON,
  *                            ACID, INFRA, ICE, MONO); K3 shows the audio's load (CPU); K4 none; SAVE here keeps
  *                            it all (tapped: as it is let go); held 1.5 s, every knob of every page back where it
  *                            began (the world's own sound: the knobs move from it), not kept until SAVE (SAVE lit);
  *                            the world, the lights and the theme stay
  * PRESETS: the world, from the next bar (the header's name changes, white a moment; no message over the BPM). PLAY:
- * play or rest. ALGORITHM: the type of the page's part (the bass's: a drop chooses another on its own); on GROOVE the bass's shape, on ECHO the echo's kind; on MAIN the kit (forward: one part or a few of
+ * play or rest. ALGORITHM: the type of the page's part (the bass's: a drop chooses another on its own); on LINE 2 the line's second voice's; on GROOVE the bass's shape, on ECHO the echo's kind; on MAIN the kit (forward: one part or a few of
  * those heard another type as the next bar begins, more turns more parts, and the groove another shape for four
  * bars, GROOVE's staying; back: the kit before); on GLOBAL none. OCT- / OCT+: the keys' events an octave down or up (-1..+2; both lit away from 0). REC tapped:
  * the keys' throws taken into a loop from the next bar, four bars at most (blinking on the eighths till then, on the
@@ -66,11 +76,20 @@
 #include "logo.h"
 #include "face.h"
 
-#define SET_MAGIC 0x41544852u            /* "RHTA": the settings record (2: the atmos's four; 3: the line's, 8 worlds;
+#define SET_MAGIC 0x44544852u            /* "RHTD": the settings record (2: the atmos's four; 3: the line's, 8 worlds;
                                           * 4: PHASE's four, the breaks' switch gone into BREAKS; 5: MIX's TOP; 6: the
                                           * percussion's and the line's sends, TOP gone; 7: the sounds' new eight; 8:
                                           * BREAK's MORPH, the last; 9: AUTO's two, after the parameters: a 7's and an
-                                          * 8's taken, what they lack at its default; A: PERFORM, the last: a 9's too) */
+                                          * 8's taken, what they lack at its default; A: PERFORM, the last: a 9's too;
+                                          * B: LINE 2's four parameters, AUTO's three after them: an A's taken too;
+                                          * C: the riff's four: a B's taken too; D: LINE 2 SOUND's four: a C's
+                                          * taken too) */
+#define SET_MAGICC 0x43544852u           /* "RHTC" */
+#define P_NPARAMS_C P_LB_TONE            /* the parameters a C's record holds */
+#define SET_MAGICB 0x42544852u           /* "RHTB" */
+#define P_NPARAMS_B P_RF_DENSITY         /* the parameters a B's record holds */
+#define SET_MAGICA 0x41544852u           /* "RHTA" */
+#define P_NPARAMS_A P_LB_MODE            /* the parameters an A's record holds (a 9's, an 8's; a 7's one fewer) */
 #define SET_MAGIC7 0x37544852u           /* "RHT7" */
 #define SET_MAGIC8 0x38544852u           /* "RHT8" */
 #define SET_MAGIC9 0x39544852u           /* "RHT9" */
@@ -156,13 +175,29 @@ void app_init(void)
 {
     int p, ok;
     ps_init();
-    {   /* (a 9's: without PERFORM; an 8's: without AUTO's two too; a 7's: without MORPH too, the last parameter) */
+    {   /* (a C's: without LINE 2 SOUND's four; a B's: without the riff's four too, AUTO's three after its parameters; an A's: without LINE 2's four too; a 9's: without PERFORM too; an 8's:
+         * without AUTO's two too; a 7's: without MORPH too, the last parameter) */
         int n = plat_store_load(OBJ_SETTINGS, &set, sizeof set);
-        uint32_t end8 = (uint32_t)((char *)&set.par[P_NPARAMS] - (char *)&set), end7 = end8 - (uint32_t)sizeof set.par[0];
+        uint32_t end8 = (uint32_t)((char *)&set.par[P_NPARAMS_A] - (char *)&set), end7 = end8 - (uint32_t)sizeof set.par[0];
         int old7 = n == (int)((end7 + 3u) & ~3u) && set.magic == SET_MAGIC7,
             old8 = n == (int)((end8 + 3u) & ~3u) && set.magic == SET_MAGIC8,
-            old9 = n == (int)((end8 + 2u + 3u) & ~3u) && set.magic == SET_MAGIC9;
-        ok = old7 || old8 || old9 || (n == (int)sizeof set && set.magic == SET_MAGIC);
+            old9 = n == (int)((end8 + 2u + 3u) & ~3u) && set.magic == SET_MAGIC9,
+            oldA = n == (int)((end8 + 3u + 3u) & ~3u) && set.magic == SET_MAGICA;
+        uint32_t endB = (uint32_t)((char *)&set.par[P_NPARAMS_B] - (char *)&set),
+                 endC = (uint32_t)((char *)&set.par[P_NPARAMS_C] - (char *)&set);
+        int oldB = n == (int)((endB + 3u + 3u) & ~3u) && set.magic == SET_MAGICB,
+            oldC = n == (int)((endC + 3u + 3u) & ~3u) && set.magic == SET_MAGICC;
+        ok = old7 || old8 || old9 || oldA || oldB || oldC || (n == (int)sizeof set && set.magic == SET_MAGIC);
+        if (old7 || old8 || old9 || oldA || oldB || oldC) {   /* AUTO's (what there is of them) where they are now,
+                                                               * the new parameters' defaults (LINE 2's, the riff's,
+                                                               * LINE 2 SOUND's) */
+            uint32_t end = oldC ? endC : oldB ? endB : end8;
+            for (p = 0; p < 3; p++)          /* (no memmove on the device; apart, the new place after the old) */
+                (&set.auto_len)[p] = ((uint8_t *)&set)[end + (uint32_t)p];
+            for (p = oldC ? P_NPARAMS_C : oldB ? P_NPARAMS_B : P_NPARAMS_A; p < P_NPARAMS; p++)
+                set.par[p] = ps_param(p)->def;
+            set.magic = SET_MAGIC;
+        }
         if (old7)
             set.par[P_MORPH] = ps_param(P_MORPH)->def;
         if (old7 || old8) {
@@ -188,11 +223,11 @@ void app_init(void)
 /* the pages in the panel's order: HOME the whole (MAIN, GROOVE); SEQ the sections (BREAK, BUILD) and AUTO PLAY (AUTO); the top row's middle four the sounds (SEL the
  * kick and the bass, ENV the percussion, LFO the line, EDIT the events and the atmos); FX the echo; GLO the global.
  * A button with two or three pages steps through them */
-enum { PG_MAIN, PG_GROOVE, PG_BREAK, PG_BUILD, PG_AUTO, PG_KICK, PG_BASS, PG_PERC, PG_EVENTS, PG_LINE, PG_LINE_SEQ, PG_ATMOS, PG_MIX,
-       PG_ECHO, PG_GLOBAL, NPAGE };
+enum { PG_MAIN, PG_GROOVE, PG_BREAK, PG_BUILD, PG_AUTO, PG_KICK, PG_BASS, PG_PERC, PG_EVENTS, PG_LINE, PG_LINE_SEQ, PG_LINE_B,
+       PG_LINE_BS, PG_ATMOS, PG_MIX, PG_ECHO, PG_GLOBAL, NPAGE };
 static const char *const PAGE_NAME[NPAGE] = {"MAIN", "GROOVE", "BREAK", "BUILD", "AUTO", "KICK", "BASS", "PERC", "EVENTS", "LINE",
-                                             "LINE SEQ", "ATMOS", "MIX", "ECHO", "GLOBAL"};
-static const uint8_t PAGE_BTN[NPAGE] = {B_HOME, B_HOME, B_SEQ, B_SEQ, B_SEQ, B_SEL, B_SEL, B_ENV, B_ENV, B_LFO, B_LFO, B_LFO, B_EDIT,
+                                             "LINE SEQ", "LINE 2", "LINE 2 SOUND", "ATMOS", "MIX", "ECHO", "GLOBAL"};
+static const uint8_t PAGE_BTN[NPAGE] = {B_HOME, B_HOME, B_SEQ, B_SEQ, B_SEQ, B_SEL, B_SEL, B_ENV, B_ENV, B_LFO, B_LFO, B_LFO, B_LFO, B_LFO, B_EDIT,
                                         B_FX, B_GLO};
 /* MIX's tracks: the parts (PART_*), each its level, its send into the echo (-1: none, the kick's and the bass's low
  * end kept out of it) and its mute */
@@ -226,20 +261,25 @@ static int page_par(int p, int k)
         {P_EV_DENSITY, P_EV_RUNS, P_EV_PITCH, P_EV_SPREAD},
         {P_LINE_BITE, P_LINE_DECAY, P_LINE_LEN, P_LINE_DRIVE},
         {P_LINE_DENSITY, P_LINE_MUTATE, P_LINE_RANGE, P_LINE_SLIDE},
+        {P_LB_MODE, P_LB_LEVEL, P_LB_OCT, P_LB_DENSITY},   /* LINE 2: the line's second voice */
+        {P_LB_TONE, P_LB_DECAY, P_LB_MOD, P_LB_DRIVE},   /* LINE 2 SOUND: its sound */
         {P_ATMOS_COLOUR, P_ATMOS_AIR, P_ATMOS_MOTION, P_ATMOS_DEPTH},
         {-1, -1, -1, -1},                                /* MIX: K1 the track, K2 its level, K3 its send, K4 its mute */
         {P_ECHO_FB, P_ECHO_TONE, P_ECHO_TIME, P_ECHO_LEVEL},
         {-1, -1, -1, -1},
     };
+    static const int8_t RIFF[4] = {P_RF_DENSITY, P_RF_MUTATE, P_RF_JUMP, P_RF_HOLD};   /* LINE SEQ on a riff */
     if (p == PG_MIX)
         return k == 1 ? TRACK_LEVEL[mix_track % NTRACK] : k == 2 ? TRACK_SEND[mix_track % NTRACK] : -1;
+    if (p == PG_LINE_SEQ && ps_line_riff_now())
+        return RIFF[k & 3];
     return PAR[clamp(p, 0, NPAGE - 1)][k & 3];
 }
 static const char *const LANE_NAME[NLANE] = {"KICK", "BASS", "PERC", "LINE", "EVENTS"};
 static int page_lane(int p)              /* the lane a page acts on (the screen brightens it), or -1 */
 {
     return p == PG_KICK ? LANE_KICK : p == PG_BASS ? LANE_BASS : p == PG_PERC ? LANE_PERC : p == PG_EVENTS ? LANE_EVENTS
-         : p == PG_LINE || p == PG_LINE_SEQ ? LANE_LINE : -1;
+         : p >= PG_LINE && p <= PG_LINE_BS ? LANE_LINE : -1;
 }
 
 static struct {
@@ -288,7 +328,9 @@ static int page_part(int p)              /* the part a page shows (PART_*), or -
     case PG_BASS: return PART_BASS;
     case PG_PERC: return PART_PERC;
     case PG_LINE:
-    case PG_LINE_SEQ: return PART_LINE;
+    case PG_LINE_SEQ:
+    case PG_LINE_B:
+    case PG_LINE_BS: return PART_LINE;
     case PG_EVENTS: return PART_EVENTS;
     case PG_ATMOS: return PART_ATMOS;
     default: return -1;
@@ -429,6 +471,10 @@ static void par_text(int p, int v, char *t)   /* a parameter's value as the scre
         str_put(t, 12, FILLS[clamp(v, 0, 4)]);
     else if (p == P_ECHO_TIME)
         str_put(t, 12, ps_echo_time_name(v));
+    else if (p == P_LB_MODE)
+        str_put(t, 12, ps_lb_mode_name(v));
+    else if (p == P_LB_OCT)
+        str_put(t, 12, v > 0 ? "+1 OCT" : v < 0 ? "-1 OCT" : "+0 OCT");
     else if (p >= P_BREAKS && p <= P_GAP && ps_phase_name(p, v))
         str_put(t, 12, ps_phase_name(p, v));
     else if ((p == P_KICK_TUNE || p == P_EV_PITCH) && v > 0) {
@@ -534,14 +580,21 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         host_skew = 0;
         return 1;
     }
-    if (!strcmp(cmd, "oldset")) {        /* the settings saved as an older version's (9, 8, 7): a reboot takes them */
+    if (!strcmp(cmd, "oldset")) {        /* the settings saved as an older version's (C, B, A, 9, 8, 7): a reboot takes
+                                          * them */
         settings_t o = set;
-        int v7 = !strcmp(a, "7");
-        uint32_t end = (uint32_t)((char *)&o.par[P_NPARAMS - v7] - (char *)&o);
+        int v7 = !strcmp(a, "7"), vB = !strcmp(a, "B"), vC = !strcmp(a, "C"), k;
+        uint32_t end = (uint32_t)((char *)&o.par[vC ? P_NPARAMS_C : vB ? P_NPARAMS_B : P_NPARAMS_A - v7] - (char *)&o);
+        for (k = 0; k < 3; k++)              /* (AUTO's, after the parameters it had) */
+            ((uint8_t *)&o)[end + (uint32_t)k] = (&o.auto_len)[k];
         o.magic = v7 ? SET_MAGIC7 : SET_MAGIC8;
         if (!strcmp(a, "9")) {
             o.magic = SET_MAGIC9;
             end += 2u;
+        }
+        if (!strcmp(a, "A") || vB || vC) {
+            o.magic = vC ? SET_MAGICC : vB ? SET_MAGICB : SET_MAGICA;
+            end += 3u;
         }
         plat_store_save(OBJ_SETTINGS, &o, (end + 3u) & ~3u);
         return 1;
@@ -1027,7 +1080,7 @@ static void input(void)
         }
         app_say("REC", st == 2 ? t : st == 1 ? "OFF" : "NEXT BAR");
     }
-    if ((down & 1u << B_LFO) && (ui.page == PG_LINE || ui.page == PG_LINE_SEQ)) {   /* LFO on LINE: tap or hold */
+    if ((down & 1u << B_LFO) && ui.page >= PG_LINE && ui.page <= PG_LINE_BS) {   /* LFO on LINE: tap or hold */
         ui.lfo_at = plat_ms();
         ui.lfo_wait = 1;
         down &= ~(1u << B_LFO);
@@ -1061,6 +1114,14 @@ static void input(void)
         int c = (ps_echo_kind_now() + (int)e % PS_NECHO + PS_NECHO) % PS_NECHO;
         ps_echo_kind(c);
         app_say("ECHO", ps_echo_kind_name(c));
+    } else if (e != 0 && ui.page == PG_LINE_SEQ) { /* LINE SEQ: the line's style (its type: on LINE) */
+        int n = PS_NLSTYLE, c = (ps_line_style_now() + (int)e % n + n) % n;
+        ps_line_style(c);
+        app_say("STYLE", ps_line_style_name(c));
+    } else if (e != 0 && (ui.page == PG_LINE_B || ui.page == PG_LINE_BS)) {   /* LINE 2, its SOUND: B's type */
+        int n = PS_NLBTYPE, c = (ps_line_b_type_now() + (int)e % n + n) % n;
+        ps_line_b_type(c);
+        app_say("LINE 2", ps_line_b_type_name(c));
     } else if (e != 0 && algo_part() >= 0) {      /* a part's page: its type */
         int part = algo_part(), n = ps_ntypes(part);
         if (n > 1) {
@@ -1474,9 +1535,10 @@ static void draw_lanes(uint32_t now)
             uint16_t c = here ? (muted ? C_GRAY : C_WHITE) : muted ? C_LINE : part_col(LANE_HUE[lane] + i * 96 / per, v);
             if (!st[i]) {
                 cv_rect(x, base - 1, w, 1, here ? C_GRAY : muted ? C_LINE : part_col(LANE_HUE[lane] + i * 96 / per, 55));
-            } else if (lane == LANE_LINE) {
-                int32_t h = (st[i] - 1) * 11 / (range > 0 ? range : 1);
-                cv_rect(x, base - 3 - (h > 11 ? 11 : h), w, 3, c);
+            } else if (lane == LANE_LINE) {  /* (B's, where A rests: dimmer, thinner) */
+                int b = st[i] >> 7, h = ((st[i] & 0x7F) - 1) * 11 / (range > 0 ? range : 1);
+                cv_rect(x, base - 3 - (h > 11 ? 11 : h), w, b ? 2 : 3,
+                        b && !here ? (muted ? C_LINE : part_col(LANE_HUE[lane] + i * 96 / per, f ? 150 : 110)) : c);
             } else {
                 int32_t h = st[i] == 1 ? 5 : st[i] == 2 ? 9 : 13;
                 if (here && flare && !muted)
@@ -1558,7 +1620,10 @@ static void draw_rule(void)
         /* a part's page, or MIX's track: its type */
         int part = algo_part();
         xs = 6;
-        xs = cv_text(xs, 0, &FONT_XS, ps_type_name(part, ps_type_now(part)), part_txt(PART_HUE[part], 255)) + 6;
+        xs = cv_text(xs, 0, &FONT_XS, ui.page == PG_LINE_B || ui.page == PG_LINE_BS ? ps_line_b_type_name(ps_line_b_type_now())
+                                      : ui.page == PG_LINE_SEQ ? ps_line_style_name(ps_line_style_now())
+                                                               : ps_type_name(part, ps_type_now(part)),
+                     part_txt(PART_HUE[part], 255)) + 6;
     }
     if (au_rule && xt - 6 > xs) {         /* AUTO PLAY's: the line a bar, lit as far as the set has come, a mark at each
                                           * chapter's end */
@@ -1596,8 +1661,12 @@ static void draw_knobs(uint32_t now)
             continue;
         knob_value(page, (int)i, t, &pos, &span);
         cv_text(x, 14, &FONT_XS, name, lit ? C_WHITE : C_GRAY);
-        cv_text(x, 29, text_w(&FONT_B, t) > w ? &FONT_S : &FONT_B, t, lit ? C_WHITE : C_HI);   /* (a long name: the
-                                                                                         * narrower) */
+        if (text_w(&FONT_B, t) <= w)         /* (a long name: the narrower; longer still, smaller: ANSWER 1/2) */
+            cv_text(x, 29, &FONT_B, t, lit ? C_WHITE : C_HI);
+        else if (text_w(&FONT_S, t) <= w || text_w(&FONT_XS, t) <= w)
+            cv_text(x, 29, text_w(&FONT_S, t) <= w ? &FONT_S : &FONT_XS, t, lit ? C_WHITE : C_HI);
+        else
+            cv_text(x, 32, &FONT_T, t, lit ? C_WHITE : C_HI);
         cv_rect(x, 51, w, 2, C_LINE);
         if (span > 0) {                      /* the value: a run of hues, from the knob's own */
             int32_t len = w * pos / span, j;
@@ -1802,7 +1871,7 @@ int app_expect(const char *what, int *got)
 {
     if (!strcmp(what, "world"))
         *got = ps_world_now();
-    else if (!strcmp(what, "page"))          /* 0 MAIN .. 12 MIX, 13 ECHO, 14 GLOBAL (PG_*) */
+    else if (!strcmp(what, "page"))          /* 0 MAIN .. 12 LINE 2 SOUND, 13 ATMOS, 14 MIX, 15 ECHO, 16 GLOBAL (PG_*) */
         *got = ui.page;
     else if (!strcmp(what, "bar"))           /* bars since PLAY */
         *got = ps_bar();
@@ -1820,6 +1889,30 @@ int app_expect(const char *what, int *got)
         *got = ps_colour_now();
     else if (!strcmp(what, "line_type"))     /* the line's type, 0.. (ps_ntypes) */
         *got = ps_type_now(PART_LINE);
+    else if (!strcmp(what, "line_style"))    /* LINE SEQ's ALGORITHM: 0 AUTO, 1 SPARSE, 2 RIFF */
+        *got = ps_line_style_now();
+    else if (!strcmp(what, "line_riff"))     /* the line a riff now */
+        *got = ps_stat(20);
+    else if (!strcmp(what, "style_now"))     /* the line's style now (AUTO's chosen: 1 SPARSE, 2 RIFF) */
+        *got = ps_stat(23);
+    else if (!strcmp(what, "riff_holds"))    /* the riff's held notes (whether it plays or not) */
+        *got = ps_stat(24);
+    else if (!strcmp(what, "riff_jumps"))    /* the riff's steps on jumping off the pedal (whether it plays or not) */
+        *got = ps_stat(21);
+    else if (!strcmp(what, "riff_doubles"))  /* its steps on doubled, 32nds */
+        *got = ps_stat(22);
+    else if (!strcmp(what, "lb_type"))       /* the line's second voice's (LINE 2's ALGORITHM) */
+        *got = ps_line_b_type_now();
+    else if (!strcmp(what, "lb_on"))         /* its steps on now, of the 32 */
+        *got = ps_stat(15);
+    else if (!strcmp(what, "lb_mode"))       /* its way now (AUTO's chosen: 0 OFF, 2 FILL, 3 ANSWER 1/2, 4 ANSWER 1, 5 ANSWER 2, 6 ANSWER 4, 7 CANON) */
+        *got = ps_stat(16);
+    else if (!strcmp(what, "lb_notes"))      /* its notes so far */
+        *got = ps_stat(17);
+    else if (!strcmp(what, "lb_both"))       /* the steps both voices sound on now */
+        *got = ps_stat(18);
+    else if (!strcmp(what, "la_on"))         /* the line's first voice's steps on now, as the second's way lets them */
+        *got = ps_stat(19);
     else if (!strcmp(what, "events_type"))   /* the events' type, 0.. (ps_ntypes) */
         *got = ps_type_now(PART_EVENTS);
     else if (!strcmp(what, "atmos_type"))    /* the atmos's type, 0.. (ps_ntypes) */

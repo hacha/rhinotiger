@@ -80,23 +80,36 @@ shot screen-line-seq.png
 tap LFO
 wait 40
 expect page 11
+turn K1 1
+wait 600
+shot screen-line-2.png
+turn K1 -1
+wait 30
+tap LFO
+wait 40
+expect page 12
+wait 600
+shot screen-line-2-sound.png
+tap LFO
+wait 40
+expect page 13
 wait 600
 shot screen-atmos.png
 tap EDIT
 wait 40
-expect page 12
+expect page 14
 turn K1 2
 wait 600
 shot screen-mix.png
 expect track 2
 tap FX
 wait 40
-expect page 13
+expect page 15
 wait 600
 shot screen-echo.png
 tap GLO
 wait 40
-expect page 14
+expect page 16
 turn K1 1
 wait 600
 shot screen-global.png

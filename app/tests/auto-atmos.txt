@@ -65,7 +65,7 @@ wait 64700
 expect atm_ride 0
 tap EDIT
 wait 30
-expect page 12
+expect page 14
 shot auto-atmos.png
 turn K1 5
 wait 30

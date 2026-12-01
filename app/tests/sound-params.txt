@@ -85,7 +85,11 @@ tap LFO
 wait 30
 tap LFO
 wait 30
-expect page 11
+tap LFO
+wait 30
+tap LFO
+wait 30
+expect page 13
 turn K3 25
 turn K4 25
 wait 30

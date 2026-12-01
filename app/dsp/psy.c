@@ -172,6 +172,9 @@ static const ps_param_t PAR[P_NPARAMS] = {
     {"DECAY", 0, 100, 50}, {"DECAY", 0, 100, 50}, {"OPEN", 0, 100, 50}, {"DRIVE", 0, 100, 0},
     {"PITCH", -12, 12, 0}, {"SPREAD", 0, 100, 50}, {"MOTION", 0, 100, 50}, {"DEPTH", 0, 100, 50},
     {"MORPH", 0, 100, 40},
+    {"MODE", 0, PS_NLBMODE - 1, 0}, {"LEVEL", 0, 100, 70}, {"OCTAVE", -1, 1, 0}, {"DENSITY", 0, 100, 50},
+    {"DENSITY", 0, 100, 50}, {"MUTATE", 0, 100, 50}, {"JUMP", 0, 100, 50}, {"HOLD", 0, 100, 30},
+    {"TONE", 0, 100, 50}, {"DECAY", 0, 100, 50}, {"MOD", 0, 100, 0}, {"DRIVE", 0, 100, 0},
 };
 static const uint8_t BREAK_BARS[5] = {0, 4, 8, 16, 32};   /* P_BREAK_LEN (0: the world's) */
 static const uint8_t BUILD_BARS[3] = {2, 4, 8};           /* P_BUILD_LEN */
@@ -327,6 +330,12 @@ static struct {
     float b_len;                       /* LENGTH: its notes', of the world's */
     float o_len;                       /* OPEN: the open hat's length, of its type's (50: 1) */
     float l_drive, l_cmp;              /* the line's DRIVE (0: none), its loudness kept */
+    float lb_tone, lb_nz_g, lb_zap;    /* LINE 2 SOUND's TONE: B's brightness (1: its type's own); NOISE's level kept
+                                        * as its band widens; ZAP's modulation staying (0: none) */
+    float lb_dep, lb_inc, lb_am;       /* MOD: its swing's depth (0: none), its step (turns a sample), the level's
+                                        * share swung (fast: a buzz) */
+    uint8_t lb_sync;                   /* (the swing on the beat's divisions: anew each beat) */
+    float lb_drive, lb_cmp;            /* DRIVE: B's, as the line's (0: none), its loudness kept */
     float a_rate;                      /* MOTION: the atmos's sway, turns a sample */
     float a_more;                      /* MOTION past the middle: the sway deeper and opening the atmos (0..1) */
     float p_thin, p_lp;                /* the percussion's TONE: over 50 the hats thinner (their high-passes' a, less);
@@ -508,6 +517,26 @@ int ps_type_now(int part) { return part >= 0 && part < NPART ? s.type[part] : 0;
 void ps_colour(int c) { ps_type(PART_BASS, c); }
 int ps_colour_now(void) { return s.type[PART_BASS]; }
 void ps_line_new(void) { line_new = 1; }
+void ps_line_b_type(int t)
+{
+    if (t >= 0 && t < LB_NTYPE)
+        cmd_post((uint32_t)CMD_TYPE << 16 | 7u << 8 | (uint32_t)t);   /* (7: B's) */
+}
+int ps_line_b_type_now(void) { return ln.b_type; }
+void ps_line_style(int v)
+{
+    if (v >= 0 && v < LS_N)
+        cmd_post((uint32_t)CMD_TYPE << 16 | 6u << 8 | (uint32_t)v);   /* (6: the line's style) */
+}
+int ps_line_style_now(void) { return ln.style; }
+int ps_line_riff_now(void) { return ln_riff(); }
+const char *ps_line_style_name(int v) { return LS_NAME[(unsigned)v % LS_N]; }
+const char *ps_line_b_type_name(int t) { return LB_TYPE_NAME[(unsigned)t % LB_NTYPE]; }
+const char *ps_lb_mode_name(int v)
+{
+    static const char *const NAME[PS_NLBMODE] = {"OFF", "AUTO", "FILL", "ANSWER 1/2", "ANSWER 1", "ANSWER 2", "ANSWER 4", "CANON"};
+    return NAME[(unsigned)v % PS_NLBMODE];
+}
 static volatile int shape_want;        /* PS_SHAPE_* (AUTO: the world's) */
 
 /* the kit (ALGORITHM on MAIN): the turns of a bar taken together as the next bar begins (stopped: at once). Forward,
@@ -735,6 +764,10 @@ static void cmd_do(uint32_t c)         /* (render, as a block begins) */
     case CMD_TYPE:
         if ((c >> 8 & 7u) < NPART && (c & 7u) < ntypes((int)(c >> 8 & 7u)))
             s.type[c >> 8 & 7u] = (uint8_t)(c & 7u);
+        else if ((c >> 8 & 7u) == 7u && (c & 7u) < LB_NTYPE)   /* the line's B */
+            ln.b_type = (uint8_t)(c & 7u);
+        else if ((c >> 8 & 7u) == 6u && (c & 7u) < LS_N)      /* the line's style */
+            ln.style = (uint8_t)(c & 7u);
         break;
     case CMD_REC:                      /* 1 (a tap): armed, from the next bar (armed: not; taking: it ends with the
                                         * bar, the loop so long); 0 (held): the loop gone */
@@ -915,12 +948,14 @@ int ps_lane(int lane, uint8_t out[24])
                     out[i] = 0;
         }
         break;
-    case LANE_LINE:
+    case LANE_LINE:                    /* (B's where A rests: 0x80 over its height) */
         if (ln.playing)
             for (i = 0; i < 16u; i++) {
                 uint32_t k = (rb % 2u) * 16u + i;
-                if (ln_on(w, k))
+                if (ln_a_on(w, k))
                     out[i] = (uint8_t)(1 + clampi(ln_note(w, k) + 2, 0, 30));
+                else if (lb_on(w, k))
+                    out[i] = (uint8_t)(0x80u | (uint32_t)(1 + clampi(lb_note(w, k) + 2, 0, 30)));
             }
         break;
     case LANE_EVENTS:
@@ -959,7 +994,17 @@ void ps_init(void)
     s.a_rng = 0x2545F491u;
     for (k = 0; k < EV_NVOICE; k++)
         ev.v[k].t = -1.0f;
-    ln.t = -1.0f;
+    LNA.t = ln.b.t = -1.0f;
+    ln.b.nz = 0x1B873593u;
+    ln.b_rng = 0x6C8E9CF5u;            /* (B's own dice) */
+    ln.b_type = LB_PLUCK;
+    ln.b_g = 1.0f;
+    ln.auto_mode = LB_ANS_H;
+    ln.rf_rng = 0x3C6EF372u;           /* (the riff's own dice) */
+    ln.style = LS_AUTO;
+    ln.bright = 1.0f;
+    ln.auto_style = LS_SPARSE;
+    rf_draw();
     ev.last_type = -1;
     ev.rk = -1;
     ev.lastk = -1;
@@ -1006,6 +1051,31 @@ int ps_stat(int which)
         return fx.out;
     if (which == 8)
         return s.gap | fx.gap_req << 1 | fx.half << 2;
+    if (which >= 15) {                 /* the line's second voice */
+        if (which == 16)
+            return lb_mode();
+        if (which == 20)
+            return ln_riff();
+        if (which == 23)
+            return ln_style_now();
+        if (which == 24) {             /* the riff's held notes */
+            for (i = 0; i < LN_STEPS; i++) {
+                uint32_t st, len;
+                r += rf_lay(i, &st, &len) && len >= 2u;
+            }
+            return r;
+        }
+        if (which >= 21) {             /* the riff's steps (of the 32) jumping off the pedal; doubled */
+            for (i = 0; i < LN_STEPS; i++)
+                r += ln_on(w, i) && (which == 21 ? !rf_ped(rf_k(i)) : rf_double(rf_k(i)));
+            return r;
+        }
+        if (which == 17)
+            return (int)ln.b_hits;
+        for (i = 0; i < LN_STEPS; i++)
+            r += which == 15 ? lb_on(w, i) : which == 18 ? ln_a_on(w, i) && lb_on(w, i) : ln_a_on(w, i);
+        return r;
+    }
     if (which >= 9)
         return which == 9 ? fx.auto_held | (fx.auto_key >= 0 ? 1 << fx.auto_key : 0) : which == 10 ? fx.auto_out | (fx.auto_atm < 0.5f ? 1 << PART_ATMOS : 0)
                : which == 11 ? ag_do : which == 12 ? (int)ag_thrown
@@ -1869,11 +1939,13 @@ static void flush_states(void)         /* as a block begins: what decays towards
     s.a_lvl = fm_flush(s.a_lvl), s.a_lp[0] = fm_flush(s.a_lp[0]), s.a_lp[1] = fm_flush(s.a_lp[1]);
     s.e_lp[0] = fm_flush(s.e_lp[0]), s.e_lp[1] = fm_flush(s.e_lp[1]);
     s.c_low = fm_flush(s.c_low), s.c_band = fm_flush(s.c_band), s.p_lp[0] = fm_flush(s.p_lp[0]), s.p_lp[1] = fm_flush(s.p_lp[1]);
-    ln.lp = fm_flush(ln.lp);
+    LNA.lp = fm_flush(LNA.lp), ln.b.f_low = fm_flush(ln.b.f_low), ln.b.f_band = fm_flush(ln.b.f_band);
+    ln.b.f_low2 = fm_flush(ln.b.f_low2);
     fx.wet = fm_flush(fx.wet), fx.lo_g = fm_flush(fx.lo_g), fx.hi_g = fm_flush(fx.hi_g);
     fx.band_g = fm_flush(fx.band_g), fx.fl_g = fm_flush(fx.fl_g), fx.riser_g = fm_flush(fx.riser_g), fx.gate_g = fm_flush(fx.gate_g);
     fx.wash_g = fm_flush(fx.wash_g), fx.dub_g = fm_flush(fx.dub_g), fx.frz_g = fm_flush(fx.frz_g), fx.ret_lift = fm_flush(fx.ret_lift);
 }
+
 
 static void coefs(const world_t *w)    /* as a block begins: what changes slowly */
 {
@@ -1920,6 +1992,29 @@ static void coefs(const world_t *w)    /* as a block begins: what changes slowly
     cf.o_len = fm_exp2f((float)(par[P_PERC_OPEN] - 50) / 25.0f);   /* x0.25 .. x4 */
     cf.l_drive = par[P_LINE_DRIVE] ? 1.0f + 0.08f * (float)par[P_LINE_DRIVE] : 0.0f;   /* x1 .. x9 into a tanh */
     cf.l_cmp = cf.l_drive > 0.0f ? fm_powf(cf.l_drive, -0.3f) / fm_tanhf(cf.l_drive) : 1.0f;
+    {   /* LINE 2 SOUND: TONE x0.31 .. x3.2 (50: the type's own); MOD 1..59 a swing on a beat's divisions (1/8, 1/8T,
+         * 1/16, 1/16T, 1/32), deeper as it turns, 60..100 from 1/32's rate up two octaves (20 .. 80 Hz at 150 bpm),
+         * the level swung too, more: a buzz; DRIVE as LINE's */
+        static const uint8_t DIV[5] = {2, 3, 4, 6, 8};
+        int t = par[P_LB_TONE], mo = par[P_LB_MOD], d = par[P_LB_DRIVE];
+        float beat = (float)TPB * s.tick_len;
+        cf.lb_tone = t == 50 ? 1.0f : fm_exp2f((float)(t - 50) / 30.0f);
+        cf.lb_nz_g = t == 50 ? 1.0f : fm_sqrtf(cf.lb_tone);
+        cf.lb_zap = t > 50 ? 0.5f * (cf.lb_tone - 1.0f) : 0.0f;
+        cf.lb_dep = cf.lb_am = 0.0f;
+        cf.lb_sync = 0;
+        if (mo > 0 && mo < 60) {
+            cf.lb_inc = (float)DIV[(mo - 1) * 5 / 59] / beat;
+            cf.lb_dep = 0.3f + 0.7f * (float)mo / 59.0f;
+            cf.lb_sync = 1;
+        } else if (mo >= 60) {
+            cf.lb_inc = 8.0f / beat * fm_exp2f(2.0f * (float)(mo - 60) / 40.0f);
+            cf.lb_dep = 1.0f;
+            cf.lb_am = 0.15f + 0.6f * (float)(mo - 60) / 40.0f;
+        }
+        cf.lb_drive = d ? 1.0f + 0.08f * (float)d : 0.0f;
+        cf.lb_cmp = cf.lb_drive > 0.0f ? fm_powf(cf.lb_drive, -0.3f) / fm_tanhf(cf.lb_drive) : 1.0f;
+    }
     {   /* MOTION: 0.0125 .. 0.05 Hz (50) .. 0.8 Hz; past 50 the sway deeper and opening and closing it too */
         int v = par[P_ATMOS_MOTION];
         cf.a_rate = 0.05f * fm_exp2f((float)(v - 50) / (v <= 50 ? 25.0f : 12.5f)) / PS_SR;
@@ -2090,6 +2185,8 @@ void ps_render(float *outl, float *outr, uint32_t n)
             {   /* the line: softer in a break, and more of it into the echo */
                 float lg = line_g * pg[PART_LINE] * (s.sec == SEC_BREAK ? 0.6f : 1.0f);
                 send += ln_render(w, dt, &ll, &lr) * lg * (s.sec == SEC_MAIN ? 0.5f : 1.2f) * line_send;
+                if (ln.b.t >= 0.0f)    /* B (LINE 2) */
+                    send += lb_render(dt, &ll, &lr) * lg * (s.sec == SEC_MAIN ? 0.5f : 1.2f) * line_send;
                 ll *= lg;
                 lr *= lg;
             }

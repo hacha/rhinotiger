@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 hacha */
 /* RhinoTiger's line (psy.c includes this; its world, rnd(), note_hz(), m and s): a repeating phrase of two bars of
- * sixteenths over the bass, a two-operator FM voice, mono.
+ * sixteenths over the bass, a two-operator FM voice, mono; and a second voice, B, that shares the phrase with it
+ * (LINE 2: below, before ln_step).
  *
  * The phrase: 32 steps, each on or not (leaning to the beat's offbeat sixteenths, Density), its note (a walk in the
  * Phrygian scale over the world's register, as far up as Range lets it, or a semitone's creep: the world's, and Dark
@@ -9,6 +10,18 @@
  * draws it anew, and LFO held on a LINE page (from the next bar). Density, Range and Slide are heard at once: a step
  * keeps its draws and is read against them as it plays. It comes in after the intro, and as each phrase (8 bars)
  * begins it plays or rests by the world's presence. In a break it stays, softer.
+ *
+ * Or a riff (STYLE, ALGORITHM on LINE SEQ: AUTO, SPARSE, RIFF), with LINE SEQ's knobs its own (Density, Mutate, Jump,
+ * Hold): a cell of 3 to 8 sixteenths over and over, end to end (one of 5 or 7 rolls across the bars), near all of
+ * them on (Density: how many of the cell's rest); a pedal note and the notes jumping off it, the jumps moving with
+ * each half bar's step of a melody; every 4 bars Mutate moves a step of the melody or a jump's note (its rhythm
+ * stays). Jump: low, more of the pedal, near jumps (the octave, a second, the fifth), the melody narrow; high, fewer
+ * pedals, wider jumps (an octave and more), some of them down, more accents, a 32nd's double now and then at a
+ * cell's end. Hold: now and then a note held, an eighth (or a dotted one), over the step after it, among the
+ * sixteenths (where in the two bars: the phrase's, not the cell's; the jumps the more; a slide out of one now and
+ * then): 0 none; 100 a third of them or so, the cell going on under them as it was. Its tone
+ * breathes over 16 bars (the modulation opening and closing), the jumps brighter than the pedal. AUTO: the line or
+ * the riff each phrase (8 bars), never both; the knobs are the one playing's.
  *
  * The voice: the modulation falls from the accent's height to the world's floor (Bite: both higher or lower; Decay:
  * the fall slower or quicker; a wah in some worlds: it swings with the note); the pitch glides on a slide; the note's length is Length's share of its step. Over 150 Hz only: a low
@@ -28,14 +41,7 @@
 #define LN_GAIN_REED 0.87f
 #define LN_GAIN_BEND 1.0f
 #define LN_GAIN_CRUSH 0.8f
-static struct {
-    int8_t note[LN_STEPS];             /* semitones over the register, as drawn (ln_note: as heard) */
-    uint16_t r_on[LN_STEPS];           /* 0..999: on while under Density's share (ln_on) */
-    uint8_t r_slide[LN_STEPS];         /* 0..99: a slide while under Slide's share (ln_slide) */
-    uint8_t acc[LN_STEPS];
-    uint8_t playing;                   /* this phrase it plays */
-    uint32_t drawn;                    /* phrases drawn whole (the host's checks) */
-    /* the voice */
+typedef struct {                       /* a voice: A the line's own, B its answer */
     float t, gate;                     /* seconds since the note (< 0: silent), its length */
     float amp;                         /* the level, following the envelope (a new note over an old: no step) */
     float cph, mph, inc, inc_to;       /* carrier and modulator phase (turns), the step, gliding to */
@@ -49,7 +55,58 @@ static struct {
     float lp;
     float pan, pan_to;                 /* left and right now, gliding to the note's (over a sounding note: no step) */
     hp2_t hp[2];                       /* over 150 Hz, 24 dB an octave: under it the kick's and the bass's */
+} ln_voice_t;
+typedef struct {                       /* B's voice: a synth of its own (LINE 2's types, below), not A's FM */
+    float t, gate;                     /* seconds since the note (< 0: silent), its length */
+    float amp, env, env_k;             /* the level following the envelope; the type's fall, a sample's */
+    float ph, ph2, mph;                /* the oscillators' phases (turns) */
+    float inc, inc_to;                 /* the step, gliding to */
+    float idx, idx_k;                  /* PLUCK, ZAP: the modulation, falling */
+    float sw, sw_k;                    /* ZAP: octaves over the note, falling; BUZZ, SQUELCH: the cutoff's sweep */
+    float hop, hop_n;                  /* BLIP: samples to the next hop, a hop's samples */
+    int8_t note;                       /* BLIP: the note it hops round (semitones over the register) */
+    float f_low, f_band, f_low2;       /* the filters (SQUELCH, NOISE: a state variable; BUZZ: two poles) */
+    float cut;                         /* the cutoff, as the note's multiple */
+    float pan, pan_to;
+    uint32_t nz;                       /* NOISE's dice (B's own: the music's stay as they were) */
+    float mod_ph;                      /* LINE 2 SOUND's MOD: its swing's phase (turns) */
+    uint8_t type;
+    hp2_t hp[2];
+} lb_voice_t;
+static struct {
+    int8_t note[LN_STEPS];             /* semitones over the register, as drawn (ln_note: as heard) */
+    uint16_t r_on[LN_STEPS];           /* 0..999: on while under Density's share (ln_on) */
+    uint8_t r_slide[LN_STEPS];         /* 0..99: a slide while under Slide's share (ln_slide) */
+    uint8_t acc[LN_STEPS];
+    uint8_t playing;                   /* this phrase it plays */
+    uint32_t drawn;                    /* phrases drawn whole (the host's checks) */
+    /* B, the answer: its own draws, from its own dice (the music's stay as they were) */
+    uint16_t b_on[LN_STEPS];           /* 0..999: on while under its share (lb_on) */
+    uint8_t b_var[LN_STEPS];           /* 0..99: its note, A's or another (lb_note) */
+    uint32_t b_rng;
+    uint8_t b_type;                    /* its type (LINE 2's ALGORITHM): the line's types */
+    uint8_t auto_mode, auto_last;      /* AUTO: this phrase's way, the one before */
+    uint32_t rb;                       /* the bar since the last drop (ANSWER 2, 4: whose turn) */
+    uint32_t b_hits;                   /* its notes so far (the host's checks) */
+    /* the riff: its cell, from its own dice (the music's stay as they were) */
+    uint8_t rf_len, rf_off;            /* the cell's steps (3..8); where this phrase's step 0 falls in it (end to end) */
+    uint8_t rf_rp[8], rf_rj[8];        /* 0..99: the pedal while under Range's share; which jump (rf_note) */
+    uint8_t rf_rd[8], rf_ra[8], rf_rr[8];   /* 0..99: down, an accent, a double (Range's shares) */
+    uint8_t rf_lead;                   /* the step that jumps however low Range is (the cell no pedal alone) */
+    uint16_t rf_on[8];                 /* 0..999: on while under Density's share */
+    uint8_t rf_slide[8];               /* 0..99 */
+    int8_t rf_shape[4];                /* each half bar's step of the melody: degrees the jumps move */
+    float bright;                      /* A's modulation this note (the riff's breath; else 1) */
+    uint32_t rf_rng;
+    uint8_t rf_rh[LN_STEPS], rf_hl[LN_STEPS];   /* each step of the phrase: 0..99, held while under Hold's share;
+                                                 * how long (2, now and then 3) */
+    uint8_t style, auto_style;         /* STYLE (AUTO, SPARSE, RIFF); AUTO's this phrase */
+    float hold;                        /* A's note held this many steps more (a riff's held note; else 0) */
+    float b_g;                         /* its level, gliding (LINE 2's) */
+    ln_voice_t v[1];
+    lb_voice_t b;
 } ln;
+#define LNA (ln.v[0])
 
 static const int8_t PHRYGIAN[7] = {0, 1, 3, 5, 7, 8, 10};
 
@@ -71,27 +128,121 @@ static int ln_top(const world_t *w)    /* the highest note now: Range, Dark over
     return ln_range(w) + (m.dark > 0.0f ? (int)(6.0f * m.dark) : 0);
 }
 
+enum { LS_AUTO, LS_SPARSE, LS_RIFF, LS_N };
+static const char *const LS_NAME[LS_N] = {"AUTO", "SPARSE", "RIFF"};
+static int ln_style_now(void) { return ln.style == LS_AUTO ? ln.auto_style : ln.style; }   /* (AUTO: this phrase's) */
+static int ln_riff(void) { return ln_style_now() == LS_RIFF; }
+static uint32_t rf_k(uint32_t i) { return (i + ln.rf_off) % ln.rf_len; }   /* step i's in the cell */
+static float rf_jump(void) { return (float)par[P_RF_JUMP] / 100.0f; }   /* Jump: how it jumps */
+static int rf_ped(uint32_t k)          /* the cell's step k is the pedal (Range 0: 65 of 100, 50: 45, 100: 25) */
+{
+    return k == 0u || (k != ln.rf_lead && (float)ln.rf_rp[k] < 65.0f - 40.0f * rf_jump());
+}
+static int rf_acc(uint32_t k) { return k == 0u || (float)ln.rf_ra[k] < 10.0f + 30.0f * rf_jump(); }
+static int rf_double(uint32_t k)       /* a 32nd's double: Jump over 50, in the cell's last third (a sixteenth's) */
+{
+    float j = rf_jump();
+    uint32_t last = ln.rf_len / 3u ? ln.rf_len / 3u : 1u;
+    return j > 0.5f && k >= ln.rf_len - last && (float)ln.rf_rr[k] < (j - 0.5f) * 60.0f;
+}
+static int rf_cell_on(uint32_t k)      /* the cell's step k on (Density: at 50 near all, a rest or so a cell; 100 all) */
+{
+    return (float)ln.rf_on[k] < 1000.0f * fm_minf(0.92f * (float)par[P_RF_DENSITY] / 50.0f, 1.0f);
+}
+static int rf_holds(uint32_t i)        /* the phrase's step i held (Hold's share: 100, a third of the jumps; a pedal
+                                        * half as likely) */
+{
+    float h = (float)par[P_RF_HOLD] / 100.0f;
+    return (float)ln.rf_rh[i] < 35.0f * h * (rf_ped(rf_k(i)) ? 0.5f : 1.0f);
+}
+static int rf_lay(uint32_t i, uint32_t *start, uint32_t *len)   /* the riff's step i: a note begins (1), or not (a rest,
+                                                                 * or a held note's: start, len); from the phrase's
+                                                                 * first step, a held note over the steps after it */
+{
+    uint32_t q = 0;
+    *start = i;
+    *len = 0;
+    while (q <= i) {
+        uint32_t k = rf_k(q), l;
+        if (!rf_cell_on(k)) {
+            q++;
+            continue;
+        }
+        l = rf_holds(q) ? (ln.rf_hl[q] < 30u ? 3u : 2u) : 1u;
+        if (l > LN_STEPS - q)
+            l = LN_STEPS - q;
+        if (i < q + l) {
+            *start = q;
+            *len = l;
+            return q == i;
+        }
+        q += l;
+    }
+    return 0;
+}
+
 static int ln_on(const world_t *w, uint32_t i)   /* step i sounds (more Density: the steps nearest it come in) */
 {
     static const float WEIGHT[4] = {0.25f, 0.85f, 1.0f, 0.8f};   /* in the beat: on the kick, then the offbeats */
-    float dens = w->line_dens * (float)par[P_LINE_DENSITY] / 50.0f * (1.0f + 0.4f * m.energy);
+    float dens;
+    if (ln_riff()) {                   /* a note begins: the cell's on, not under a held note */
+        uint32_t st, len;
+        return rf_lay(i, &st, &len);
+    }
+    dens = w->line_dens * (float)par[P_LINE_DENSITY] / 50.0f * (1.0f + 0.4f * m.energy);
     return (float)ln.r_on[i] < 1000.0f * dens * WEIGHT[i % 4u];
 }
 
-static int ln_note(const world_t *w, uint32_t i)   /* step i's note under the top now: over it an octave down (or
-                                                    * more) where that stays in, else the top */
+static int rf_top(const world_t *w) { return (int)w->line_range + (m.dark > 0.0f ? (int)(6.0f * m.dark) : 0); }
+static int rf_fold(const world_t *w, int n)   /* under a riff's top (the world's: Range is how it jumps) */
 {
-    int n = ln.note[i], top = ln_top(w);
+    int top = rf_top(w);
     while (n > top && n - 12 >= -2)
         n -= 12;
     return n > top ? top : n;
 }
+static int ln_jump_note(const world_t *w, uint32_t rj, uint32_t rd, int shape)   /* a jump off the pedal (Jump: how
+                                                   * far; a jump's octave over the riff's top) */
+{
+    static const int8_t DEG[12] = {0, 1, 4, 3, 2, 6, 5, -1, 1, -2, 4, 0}, OCT[12] = {1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 2};
+    float j = rf_jump(), sh = (float)shape * (0.4f + 1.2f * j);
+    int c, n, top = rf_top(w);
+    c = (int)rj * (4 + (int)(j * 8.0f + 0.5f)) / 100;   /* (the near ones first: Range lets the wider in) */
+    n = ln_scale_note(DEG[c] + (int)(sh + (sh >= 0.0f ? 0.5f : -0.5f)));
+    while (n > top && n - 12 >= -2)
+        n -= 12;
+    n = (n > top ? top : n) + 12 * OCT[c];
+    if (OCT[c] == 0 && n > 0 && n - 12 >= -5 && (float)rd < (j - 0.5f) * 120.0f)   /* (some down, over 50) */
+        n -= 12;
+    return n;
+}
+static int rf_note(const world_t *w, uint32_t i)   /* the riff's step i: the pedal, or a jump off it */
+{
+    uint32_t k = rf_k(i);
+    return rf_ped(k) ? 0 : ln_jump_note(w, ln.rf_rj[k], ln.rf_rd[k], ln.rf_shape[i / 8u]);
+}
+static int ln_note(const world_t *w, uint32_t i)   /* step i's note under the top now: over it an octave down (or
+                                                    * more) where that stays in, else the top */
+{
+    int n = ln.note[i], top = ln_top(w);
+    if (ln_riff())
+        return rf_note(w, i);
+    while (n > top && n - 12 >= -2)
+        n -= 12;
+    return n > top ? top : n;
+}
+static int ln_acc(uint32_t i) { return ln_riff() ? rf_acc(rf_k(i)) : ln.acc[i]; }
 
 static int ln_slide(const world_t *w, uint32_t i)
 {
+    if (ln_riff()) {                   /* (out of a held note only, as many as the world's line) */
+        uint32_t st, len;
+        return rf_lay(i, &st, &len) && len >= 2u && (int)ln.rf_slide[rf_k(i)] < (int)w->line_slide;
+    }
     return (int)ln.r_slide[i] < (int)w->line_slide * par[P_LINE_SLIDE] / 50;
 }
 
+static void lb_draw_step(uint32_t i);
 static void ln_draw_step(const world_t *w, uint32_t i)   /* step i anew (its note as high as Range and Dark could
                                                           * let it: ln_note brings it under them as they are) */
 {
@@ -109,6 +260,93 @@ static void ln_draw_step(const world_t *w, uint32_t i)   /* step i anew (its not
     ln.note[i] = (int8_t)clampi(n, -2, range);
     ln.acc[i] = rnd() % 100u < 25u;
     ln.r_slide[i] = (uint8_t)(rnd() % 100u);
+    lb_draw_step(i);
+}
+
+static uint32_t rf_rnd(void)
+{
+    ln.rf_rng ^= ln.rf_rng << 13;
+    ln.rf_rng ^= ln.rf_rng >> 17;
+    ln.rf_rng ^= ln.rf_rng << 5;
+    return ln.rf_rng;
+}
+static void rf_pitch(uint32_t k)       /* the cell's step k's pitch draws (Range reads them as it plays) */
+{
+    ln.rf_rp[k] = (uint8_t)(rf_rnd() % 100u);
+    ln.rf_rj[k] = (uint8_t)(rf_rnd() % 100u);
+    ln.rf_rd[k] = (uint8_t)(rf_rnd() % 100u);
+}
+static void rf_find_lead(void)         /* the step most like a jump: it jumps however low Range is */
+{
+    uint32_t k;
+    ln.rf_lead = 1;
+    for (k = 2; k < ln.rf_len; k++)
+        if (ln.rf_rp[k] > ln.rf_rp[ln.rf_lead])
+            ln.rf_lead = (uint8_t)k;
+}
+static int8_t rf_shape_of(uint32_t r)   /* a step of the melody, from a die */
+{
+    static const int8_t SH[7] = {-2, -1, 0, 1, 1, 2, 3};
+    return SH[r % 7u];
+}
+static int8_t rf_shape_step(void) { return rf_shape_of(rf_rnd()); }
+static void rf_draw(void)              /* the riff anew: its cell, its rhythm, its melody */
+{
+    static const uint8_t LEN[6] = {3, 4, 5, 6, 7, 8}, CHANCE[6] = {15, 20, 15, 15, 10, 25};
+    uint32_t k, r = rf_rnd() % 100u;
+    ln.rf_len = 8;
+    ln.rf_off = 0;
+    for (k = 0; k < 6u; k++) {
+        if (r < CHANCE[k]) {
+            ln.rf_len = LEN[k];
+            break;
+        }
+        r -= CHANCE[k];
+    }
+    for (k = 0; k < 8u; k++) {
+        rf_pitch(k);
+        ln.rf_on[k] = k == 0u ? 0 : (uint16_t)(rf_rnd() % 850u);
+        ln.rf_ra[k] = (uint8_t)(rf_rnd() % 100u);
+        ln.rf_rr[k] = (uint8_t)(rf_rnd() % 100u);
+        ln.rf_slide[k] = (uint8_t)(rf_rnd() % 100u);
+    }
+    if (ln.rf_len >= 4u && rf_rnd() % 100u < (ln.rf_len >= 6u ? 60u : 30u))   /* a rest in the cell, now and then (one
+                                                                              * at most: near all on) */
+        ln.rf_on[1u + rf_rnd() % (ln.rf_len - 1u)] = (uint16_t)(930u + rf_rnd() % 70u);
+    rf_find_lead();
+    ln.rf_shape[0] = 0;
+    for (k = 1; k < 4u; k++)
+        ln.rf_shape[k] = rf_shape_step();
+    for (k = 0; k < LN_STEPS; k++) {
+        ln.rf_rh[k] = (uint8_t)(rf_rnd() % 100u);
+        ln.rf_hl[k] = (uint8_t)(rf_rnd() % 100u);
+    }
+}
+static void rf_mutate(void)            /* every 4 bars: the melody moves a step, or a jump's note (Mutate: how many;
+                                        * any Mutate, one at least; its rhythm stays) */
+{
+    int n = (int)((float)par[P_RF_MUTATE] / 100.0f * 3.0f * (0.5f + m.drift) + (float)(rf_rnd() % 100u) / 100.0f), k;
+    if (par[P_RF_MUTATE] > 0 && n < 1)
+        n = 1;
+    for (k = 0; k < n; k++)
+        if (rf_rnd() % 100u < 60u) {
+            uint32_t h = rf_rnd() % 4u;
+            int8_t was = ln.rf_shape[h];
+            while (ln.rf_shape[h] == was)
+                ln.rf_shape[h] = rf_shape_step();
+        } else {
+            rf_pitch(1u + rf_rnd() % (ln.rf_len - 1u));
+            rf_find_lead();
+        }
+}
+static void ln_style_choose(uint32_t rb)   /* AUTO: this phrase the line or the riff (a drop: the riff more; after,
+                                            * now and then the other) */
+{
+    uint32_t r = rf_rnd() % 100u;
+    if (rb == 0u)
+        ln.auto_style = r < 65u ? LS_RIFF : LS_SPARSE;
+    else if (r < 40u)
+        ln.auto_style = ln.auto_style == LS_RIFF ? LS_SPARSE : LS_RIFF;
 }
 
 static void ln_draw(const world_t *w)
@@ -117,154 +355,537 @@ static void ln_draw(const world_t *w)
     ln.drawn++;
     for (i = 0; i < LN_STEPS; i++)
         ln_draw_step(w, i);
+    rf_draw();
 }
 
+/* B, the answer (LINE 2's MODE): how it and A share the phrase. Its way, at each step i of the 32 (phrase-aligned):
+ *   FILL     B where A rests (a hocket): A's last note, its octave, or A's next
+ *   ANSWER½  half a bar each: A calls in the first half (and rests in the second), B answers it in the second, A's
+ *            rhythm and notes half a bar on, a few notes changed; ANSWER1 the same a bar each
+ *   ANSWER2  longer: A plays the phrase's two bars, then rests two while B answers them on the same steps (A's from
+ *            two bars before), a few notes changed; ANSWER4 four bars each (A the phrase twice, B twice), in time with
+ *            the 8 bars from the last drop
+ *   CANON    B after A by a dotted eighth, all of it (both sound)
+ *   AUTO     one of them each phrase (8 bars), seldom the same twice
+ * A reads B's way as it plays, and B reads A's steps as they play (Density, Range, Mutate act on both at once). */
+enum { LB_OFF, LB_AUTO, LB_FILL, LB_ANS_H, LB_ANS_B, LB_ANS_2, LB_ANS_4, LB_CANON, LB_NMODE };
+#define LB_CANON_STEPS 3u
+#define LN_PAN_A (-0.3f)               /* with B: A left, B right */
+#define LN_PAN_B 0.3f
+static uint32_t lb_rnd(void)
+{
+    ln.b_rng ^= ln.b_rng << 13;
+    ln.b_rng ^= ln.b_rng >> 17;
+    ln.b_rng ^= ln.b_rng << 5;
+    return ln.b_rng;
+}
+static int lb_mode(void)               /* B's way now (AUTO: this phrase's) */
+{
+    int k = par[P_LB_MODE];
+    return k == LB_AUTO ? ln.auto_mode : k > LB_OFF && k < LB_NMODE ? k : LB_OFF;
+}
+static int lb_window(int mode, uint32_t i)   /* step i is B's turn (ANSWER: A rests there; 2, 4: in this bar) */
+{
+    return (mode == LB_ANS_H && (i & 8u)) || (mode == LB_ANS_B && (i & 16u)) || (mode == LB_ANS_2 && (ln.rb & 2u))
+           || (mode == LB_ANS_4 && (ln.rb & 4u));
+}
+static int ln_a_on(const world_t *w, uint32_t i)   /* step i of A sounds, as B's way lets it */
+{
+    return ln_on(w, i) && !lb_window(lb_mode(), i);
+}
+static uint32_t lb_from(int mode, uint32_t i)   /* the step of A that B's step i follows */
+{
+    return mode == LB_ANS_H ? i - 8u : mode == LB_ANS_B ? i - 16u : mode == LB_CANON ? (i + LN_STEPS - LB_CANON_STEPS) % LN_STEPS : i;
+}
+static int lb_on(const world_t *w, uint32_t i)   /* step i of B sounds (Density on LINE 2: 50, all it follows) */
+{
+    static const float WEIGHT[4] = {0.5f, 1.0f, 0.9f, 1.0f};
+    int mode = lb_mode();
+    float d = (float)par[P_LB_DENSITY] / 50.0f, r = (float)ln.b_on[i];
+    if (mode == LB_OFF)
+        return 0;
+    if (mode == LB_FILL)               /* where A rests, some of them */
+        return !ln_a_on(w, i) && r < 1000.0f * 0.55f * d * WEIGHT[i % 4u];
+    if (!lb_window(mode, i) && mode != LB_CANON)   /* (A's turn) */
+        return 0;
+    if (ln_on(w, lb_from(mode, i)))    /* A's note it follows: under 50 fewer of them; over, more between them */
+        return r < 1000.0f * fm_minf(d, 1.0f);
+    return r < 1000.0f * fm_maxf(d - 1.0f, 0.0f) * 0.35f * WEIGHT[i % 4u];
+}
+static int lb_near(const world_t *w, uint32_t i, int dir, int *n)   /* A's note nearest step i in its phrase (heard
+                                                                     * or not: in a long ANSWER, B's turn, A rests
+                                                                     * all of it), before it (dir -1) or after (1);
+                                                                     * 0: none */
+{
+    uint32_t k;
+    for (k = 1; k < LN_STEPS; k++) {
+        uint32_t j = (i + LN_STEPS + (uint32_t)dir * k) % LN_STEPS;
+        if (ln_on(w, j)) {
+            *n = ln_note(w, j);
+            return 1;
+        }
+    }
+    return 0;
+}
+static int lb_note(const world_t *w, uint32_t i)   /* step i's note of B (LINE 2's Octave over it) */
+{
+    int mode = lb_mode(), v = ln.b_var[i], n = 0;
+    uint32_t j = lb_from(mode, i);
+    if (mode != LB_FILL && ln_on(w, j)) {   /* A's, now and then the one before it, or the root */
+        n = ln_note(w, j);
+        if (v >= 70 && v < 85)
+            lb_near(w, j, -1, &n);
+        else if (v >= 85)
+            n = 0;
+    } else {                           /* between A's: its last, an octave over it, or its next */
+        lb_near(w, i, -1, &n);
+        if (v >= 50 && v < 75)
+            n += 12;
+        else if (v >= 75)
+            lb_near(w, i, 1, &n);
+    }
+    return n + 12 * par[P_LB_OCT];
+}
+static int lb_acc(const world_t *w, int mode, uint32_t i)   /* A's accent where it follows A, else its own */
+{
+    uint32_t j = lb_from(mode, i);
+    return mode == LB_FILL || !ln_on(w, j) ? ln.b_var[i] % 4u == 0u : ln_acc(j);
+}
+static void lb_draw_step(uint32_t i)
+{
+    ln.b_on[i] = (uint16_t)(lb_rnd() % 1000u);
+    ln.b_var[i] = (uint8_t)(lb_rnd() % 100u);
+}
+static void lb_choose(void)            /* AUTO: this phrase's way (not the last again, mostly) */
+{
+    static const uint8_t WAY[6] = {LB_FILL, LB_ANS_H, LB_ANS_B, LB_ANS_2, LB_ANS_4, LB_CANON},
+                         CHANCE[6] = {20, 20, 10, 20, 15, 15};
+    int k, r = (int)(lb_rnd() % 100u), m = LB_ANS_H;
+    for (k = 0; k < 6; k++)
+        if ((r -= CHANCE[k]) < 0) {
+            m = WAY[k];
+            break;
+        }
+    if (m == ln.auto_last && lb_rnd() % 100u < 70u)
+        m = WAY[(k + 1 + lb_rnd() % 5u) % 6u];
+    if (ln_riff() && (m == LB_FILL || m == LB_CANON))   /* over a riff: answers (A rests near none, so no FILL; two riffs
+                                                         * at once, too many) */
+        m = WAY[1u + lb_rnd() % 4u];
+    ln.auto_mode = ln.auto_last = (uint8_t)m;
+}
+
+/* a note of a voice: its pitch (Hz over the rate), its accent, a glide from the note sounding, its gate a slide's */
+static void ln_strike(const world_t *w, ln_voice_t *v, int type, float f, int acc, int glide_ok, int slides, float pan)
+{
+    float step_s = s.tick_len * 6.0f / PS_SR;
+    int sounding = v->t >= 0.0f, glide = glide_ok && sounding;
+    float bite = (float)par[P_LINE_BITE] / 50.0f, d = (float)par[P_LINE_DECAY],   /* (50: the world's, as it was) */
+          ms = w->line_ms * (d >= 50.0f ? 1.0f + (d - 50.0f) / 12.5f : 0.25f + 0.75f * d / 50.0f);   /* x0.25 .. x5 */
+    v->inc_to = f;
+    if (!glide) {
+        v->inc = f;
+        if (!sounding)                 /* from silence: from the same place; over a sounding note: on from where it is */
+            v->cph = v->mph = 0.0f;
+    }
+    v->t = 0.0f;
+    v->gate = step_s * (slides ? 1.05f : w->line_gate * (0.4f + 1.2f * (float)par[P_LINE_LEN] / 100.0f));
+    v->idx = w->line_index * (acc ? 1.5f : 1.0f) * (1.0f + 0.4f * m.dark) * bite;
+    v->idx_floor = w->line_index * 0.15f * bite;
+    v->idx_k = fm_expf(-1000.0f / (ms * PS_SR));
+    v->ratio = w->line_ratio;
+    v->wah = w->line_wah;
+    v->drive = 0.0f;
+    v->gain = 1.0f;
+    v->bend = 0.0f;
+    v->crush = 0;
+    switch (type) {
+    case 1:                            /* GLASS */
+        v->ratio = w->line_ratio + 2.41f;
+        v->idx *= 0.6f;
+        v->idx_floor *= 0.3f;
+        v->idx_k = fm_expf(-1000.0f / (fm_maxf(4.0f * ms, 150.0f) * PS_SR));
+        v->wah = 0.0f;
+        v->gain = LN_GAIN_GLASS;
+        break;
+    case 2:                            /* GROWL */
+        v->ratio = 0.5f;
+        v->idx *= 1.5f;
+        v->idx_floor *= 2.5f;
+        v->wah = fm_maxf(w->line_wah, 0.6f);
+        v->drive = 2.5f;
+        v->gain = LN_GAIN_GROWL;
+        break;
+    case 3:                            /* REED */
+        v->ratio = (float)(int)(w->line_ratio + 0.5f);
+        v->idx *= 0.75f;
+        v->idx_floor = v->idx * 0.7f;
+        v->wah = 0.0f;
+        v->gain = LN_GAIN_REED;
+        break;
+    case 4:                            /* BEND */
+        v->bend = 0.55f;
+        v->idx *= 1.1f;
+        v->gain = LN_GAIN_BEND;
+        break;
+    case 5:                            /* CRUSH */
+        v->crush = 1;
+        v->idx *= 1.2f;
+        v->wah = 0.0f;
+        v->gain = LN_GAIN_CRUSH;
+        break;
+    }
+    v->gate += step_s * ln.hold;       /* (a riff's held note; else none) */
+    v->idx *= ln.bright;               /* (the riff's breath; else 1) */
+    v->idx_floor *= ln.bright;
+    v->pan_to = pan;
+    if (!sounding)
+        v->pan = v->pan_to;
+}
+
+static int rf_held_not(uint32_t i)     /* the riff's note at step i a sixteenth (a double's: not a held note) */
+{
+    uint32_t st, len;
+    return rf_lay(i, &st, &len) && len == 1u;
+}
+
+static void ln_a_strike(const world_t *w, uint32_t i, int mode, uint32_t rb, uint32_t pos16, int again)
+{                                      /* A's note at step i (again: a riff's 32nd double, no glide) */
+    float f = note_hz(m.root + s.lift + w->line_oct + ln_note(w, i)) / PS_SR;
+    uint32_t prev = (i + LN_STEPS - 1u) % LN_STEPS;
+    ln.bright = 1.0f;
+    ln.hold = 0.0f;
+    if (ln_riff()) {                   /* its breath: the modulation opening over 8 bars, closing over 8; a jump's
+                                        * brighter than the pedal, more as Jump rises; a held note's length; the
+                                        * glide out of the held note before */
+        float ph = (float)((rb % 16u) * 16u + pos16 % 16u) / 256.0f, open = ph < 0.5f ? 2.0f * ph : 2.0f - 2.0f * ph;
+        uint32_t st, len;
+        ln.bright = (0.55f + 0.9f * open) * (!rf_ped(rf_k(i)) ? 1.0f + 0.25f * rf_jump() : 1.0f);
+        if (rf_lay(i, &st, &len) && len >= 2u && !again)
+            ln.hold = (float)(len - 1u);
+        rf_lay(prev, &prev, &len);
+    }
+    ln_strike(w, &LNA, s.type[PART_LINE], f, ln_acc(i), !again && ln_slide(w, prev),
+              !again && ln_slide(w, i), mode == LB_OFF ? ((i % 2u) ? 0.15f : -0.15f) : LN_PAN_A);
+    ps_ui.hits[HIT_LINE]++;
+}
+
+static void lb_strike(const world_t *w, int note, int acc, int glide_ok, int slides);
 /* a tick: rb the bar since the last drop, the step in the phrase */
 static void ln_step(const world_t *w, uint32_t t, uint32_t bar, uint32_t rb, uint32_t pos16)
 {
     uint32_t i = pos16 % LN_STEPS;
-    float step_s = s.tick_len * 6.0f / PS_SR;
-    if (t % 6u)
+    int mode;
+    ln.rb = rb;
+    if (t == 0u && cf.lb_sync)         /* (B's swing on the beat's divisions: from shut, each beat) */
+        ln.b.mod_ph = 0.0f;
+    if (t % 6u) {                      /* half a step on: a riff's double (a 32nd) */
+        if (t % 6u == 3u && ln.playing && !build_breath(s.tick / TPB % 4u) && ln_a_on(w, i)
+            && ln_riff() && rf_double(rf_k(i)) && rf_held_not(i))
+            ln_a_strike(w, i, lb_mode(), rb, pos16, 1);
         return;
+    }
     if (pos16 % 16u == 0u && t == 0u) {
         if ((rb == 0u && pos16 == 0u) || line_new) {
             ln_draw(w);                /* the start, a drop, LFO held: anew */
             line_new = 0;
-        }
-        else if (rb % 4u == 0u) {      /* every 4 bars: Mutate rewrites a few */
-            int k, n = (int)((float)par[P_LINE_MUTATE] / 100.0f * 6.0f * (0.5f + m.drift) + (float)(rnd() % 100u) / 100.0f);
-            for (k = 0; k < n; k++)
-                ln_draw_step(w, rnd() % LN_STEPS);
+        } else {
+            if (i == 0u)               /* (the riff's cell end to end: on from where the last phrase left it) */
+                ln.rf_off = (uint8_t)((ln.rf_off + LN_STEPS) % ln.rf_len);
+            if (rb % 4u == 0u) {       /* every 4 bars: Mutate rewrites a few */
+                int k, n = (int)((float)par[P_LINE_MUTATE] / 100.0f * 6.0f * (0.5f + m.drift)
+                                 + (float)(rnd() % 100u) / 100.0f);
+                for (k = 0; k < n; k++)
+                    ln_draw_step(w, rnd() % LN_STEPS);
+                rf_mutate();
+            }
         }
         if (rb % 8u == 0u) {           /* a phrase: plays or rests, by the world's presence (more likely after a rest;
                                         * where it is half or more, surely as the intro ends) */
             float p = w->line + (ln.playing ? 0.0f : 0.3f * w->line);
+            ln_style_choose(rb);
+            if (ln_riff())             /* (a riff: the main line, seldom resting) */
+                p = fm_maxf(p, 0.75f);
             ln.playing = bar >= 16u && ((bar < 24u && w->line >= 0.5f) || (float)(rnd() % 100u) < 100.0f * p);
+            if (par[P_LB_MODE] == LB_AUTO)   /* (B's dice: the music's stay as they were) */
+                lb_choose();
         }
     }
-    if (!ln.playing || !ln_on(w, i) || build_breath(s.tick / TPB % 4u))
+    if (!ln.playing || build_breath(s.tick / TPB % 4u))
         return;
-    {
-        float f = note_hz(m.root + s.lift + w->line_oct + ln_note(w, i)) / PS_SR;
-        int sounding = ln.t >= 0.0f, glide = ln_slide(w, (i + LN_STEPS - 1u) % LN_STEPS) && sounding;
-        float bite = (float)par[P_LINE_BITE] / 50.0f, d = (float)par[P_LINE_DECAY],   /* (50: the world's, as it was) */
-              ms = w->line_ms * (d >= 50.0f ? 1.0f + (d - 50.0f) / 12.5f : 0.25f + 0.75f * d / 50.0f);   /* x0.25 .. x5 */
-        ln.inc_to = f;
-        if (!glide) {
-            ln.inc = f;
-            if (!sounding)             /* from silence: from the same place; over a sounding note: on from where it is */
-                ln.cph = ln.mph = 0.0f;
-        }
-        ln.t = 0.0f;
-        ln.gate = step_s * (ln_slide(w, i) ? 1.05f : w->line_gate * (0.4f + 1.2f * (float)par[P_LINE_LEN] / 100.0f));
-        ln.idx = w->line_index * (ln.acc[i] ? 1.5f : 1.0f) * (1.0f + 0.4f * m.dark) * bite;
-        ln.idx_floor = w->line_index * 0.15f * bite;
-        ln.idx_k = fm_expf(-1000.0f / (ms * PS_SR));
-        ln.ratio = w->line_ratio;
-        ln.wah = w->line_wah;
-        ln.drive = 0.0f;
-        ln.gain = 1.0f;
-        ln.bend = 0.0f;
-        ln.crush = 0;
-        switch (s.type[PART_LINE]) {
-        case 1:                        /* GLASS */
-            ln.ratio = w->line_ratio + 2.41f;
-            ln.idx *= 0.6f;
-            ln.idx_floor *= 0.3f;
-            ln.idx_k = fm_expf(-1000.0f / (fm_maxf(4.0f * ms, 150.0f) * PS_SR));
-            ln.wah = 0.0f;
-            ln.gain = LN_GAIN_GLASS;
-            break;
-        case 2:                        /* GROWL */
-            ln.ratio = 0.5f;
-            ln.idx *= 1.5f;
-            ln.idx_floor *= 2.5f;
-            ln.wah = fm_maxf(w->line_wah, 0.6f);
-            ln.drive = 2.5f;
-            ln.gain = LN_GAIN_GROWL;
-            break;
-        case 3:                        /* REED */
-            ln.ratio = (float)(int)(w->line_ratio + 0.5f);
-            ln.idx *= 0.75f;
-            ln.idx_floor = ln.idx * 0.7f;
-            ln.wah = 0.0f;
-            ln.gain = LN_GAIN_REED;
-            break;
-        case 4:                        /* BEND */
-            ln.bend = 0.55f;
-            ln.idx *= 1.1f;
-            ln.gain = LN_GAIN_BEND;
-            break;
-        case 5:                        /* CRUSH */
-            ln.crush = 1;
-            ln.idx *= 1.2f;
-            ln.wah = 0.0f;
-            ln.gain = LN_GAIN_CRUSH;
-            break;
-        }
-        ln.pan_to = (i % 2u) ? 0.15f : -0.15f;
-        if (!sounding)
-            ln.pan = ln.pan_to;
-        ps_ui.hits[HIT_LINE]++;
+    mode = lb_mode();
+    if (ln_a_on(w, i))
+        ln_a_strike(w, i, mode, rb, pos16, 0);
+    if (mode != LB_OFF && !shed && lb_on(w, i)) {   /* B (lighter: none) */
+        uint32_t j = lb_from(mode, i);
+        int follows = mode != LB_FILL && ln_on(w, j);
+        lb_strike(w, lb_note(w, i), lb_acc(w, mode, i), follows && ln_slide(w, (j + LN_STEPS - 1u) % LN_STEPS),
+                  follows && ln_slide(w, j));
+        ln.b_hits++;
     }
 }
 
-static float ln_render(const world_t *w, float dt, float *l, float *r)   /* returns the send */
+static float ln_voice(ln_voice_t *v, float dt, float *l, float *r)   /* a voice's sample into l, r; returns it (the send) */
 {
     float env, x, mo, idx;
-    if (ln.t < 0.0f)
+    if (v->t < 0.0f)
         return 0.0f;
-    if (ln.t < ln.gate)
+    if (v->t < v->gate)
         env = 1.0f;
     else {
-        env = 1.0f - (ln.t - ln.gate) / 0.006f;
-        if (env <= 0.0f && ln.amp < 0.001f) {
-            ln.t = -1.0f;
-            ln.amp = 0.0f;
+        env = 1.0f - (v->t - v->gate) / 0.006f;
+        if (env <= 0.0f && v->amp < 0.001f) {
+            v->t = -1.0f;
+            v->amp = 0.0f;
             return 0.0f;
         }
         if (env < 0.0f)
             env = 0.0f;
     }
-    ln.amp += (env - ln.amp) * 0.03f;  /* ~0.75 ms: the attack, and a retrigger's dip, as slopes */
-    env = ln.amp;
-    ln.inc += (ln.inc_to - ln.inc) * 0.004f;   /* a slide: ~5 ms */
-    ln.idx = ln.idx_floor + (ln.idx - ln.idx_floor) * ln.idx_k;
-    ln.idx_s += (ln.idx - ln.idx_s) * (ln.drive > 0.0f ? 0.012f : 0.05f);   /* ~0.45 ms (GROWL, deeper: ~2 ms; a deep
+    v->amp += (env - v->amp) * 0.03f;  /* ~0.75 ms: the attack, and a retrigger's dip, as slopes */
+    env = v->amp;
+    v->inc += (v->inc_to - v->inc) * 0.004f;   /* a slide: ~5 ms */
+    v->idx = v->idx_floor + (v->idx - v->idx_floor) * v->idx_k;
+    v->idx_s += (v->idx - v->idx_s) * (v->drive > 0.0f ? 0.012f : 0.05f);   /* ~0.45 ms (GROWL, deeper: ~2 ms; a deep
                                                                              * index moving fast sweeps the phase: a click) */
-    idx = ln.idx_s;
-    if (ln.wah > 0.0f) {               /* the wah: the modulation swinging with the note */
-        if ((ln.wah_ph += 7.0f * dt) >= 1.0f)
-            ln.wah_ph -= 1.0f;
-        idx *= 1.0f - ln.wah * (0.5f + 0.5f * fm_sin_turns(ln.wah_ph));
+    idx = v->idx_s;
+    if (v->wah > 0.0f) {               /* the wah: the modulation swinging with the note */
+        if ((v->wah_ph += 7.0f * dt) >= 1.0f)
+            v->wah_ph -= 1.0f;
+        idx *= 1.0f - v->wah * (0.5f + 0.5f * fm_sin_turns(v->wah_ph));
     }
-    mo = fm_sin_turns(ln.mph);
-    x = fm_sin_turns(ln.cph + idx * mo * 0.159155f) * env;
+    mo = fm_sin_turns(v->mph);
+    x = fm_sin_turns(v->cph + idx * mo * 0.159155f) * env;
     {
-        float inc = ln.inc;
-        if (ln.bend > 0.0005f) {       /* BEND: falling into the note (~40 ms) */
-            inc *= fm_exp2f(ln.bend);
-            ln.bend *= 0.99943f;
+        float inc = v->inc;
+        if (v->bend > 0.0005f) {       /* BEND: falling into the note (~40 ms) */
+            inc *= fm_exp2f(v->bend);
+            v->bend *= 0.99943f;
         }
-        if ((ln.cph += inc) >= 1.0f)
-            ln.cph -= 1.0f;
-        if ((ln.mph += inc * ln.ratio) >= 1.0f)
-            ln.mph -= 1.0f;
+        if ((v->cph += inc) >= 1.0f)
+            v->cph -= 1.0f;
+        if ((v->mph += inc * v->ratio) >= 1.0f)
+            v->mph -= 1.0f;
     }
-    if (ln.crush) {                    /* CRUSH: held five samples, its level in 12 steps a side */
-        if (ln.hc++ % 5u == 0u)
-            ln.hx = (float)(int)(x * 12.0f + (x < 0.0f ? -0.5f : 0.5f)) * (1.0f / 12.0f);
-        x = ln.hx;
+    if (v->crush) {                    /* CRUSH: held five samples, its level in 12 steps a side */
+        if (v->hc++ % 5u == 0u)
+            v->hx = (float)(int)(x * 12.0f + (x < 0.0f ? -0.5f : 0.5f)) * (1.0f / 12.0f);
+        x = v->hx;
     }
-    if (ln.drive > 0.0f)               /* (GROWL) */
-        x = fm_tanhf(x * ln.drive) * (1.0f / 0.987f);
+    if (v->drive > 0.0f)               /* (GROWL) */
+        x = fm_tanhf(x * v->drive) * (1.0f / 0.987f);
     if (cf.l_drive > 0.0f)             /* DRIVE: over the type's, the peaks kept and a little under (denser) */
         x = fm_tanhf(x * cf.l_drive) * cf.l_cmp;
-    ln.t += dt;
-    ln.lp += (x - ln.lp) * 0.6f;
-    x = hp2(&ln.hp[1], hp2(&ln.hp[0], ln.lp, HP150), HP150) * 0.22f * ln.gain;
-    ln.pan += (ln.pan_to - ln.pan) * 0.003f;   /* ~8 ms */
-    *l += x * (1.0f - ln.pan);
-    *r += x * (1.0f + ln.pan);
+    v->t += dt;
+    v->lp += (x - v->lp) * 0.6f;
+    x = hp2(&v->hp[1], hp2(&v->hp[0], v->lp, HP150), HP150) * 0.22f * v->gain;
+    v->pan += (v->pan_to - v->pan) * 0.003f;   /* ~8 ms */
+    *l += x * (1.0f - v->pan);
+    *r += x * (1.0f + v->pan);
+    return x;
+}
+static float ln_render(const world_t *w, float dt, float *l, float *r)   /* A; returns the send */
+{
+    (void)w;
+    return ln_voice(&LNA, dt, l, r);
+}
+/* B's types (ALGORITHM on LINE 2 or LINE 2 SOUND): each a synth of another kind than A's two-operator FM, its own
+ * envelope, LINE's Bite, Decay, Length and Drive not on it but LINE 2 SOUND's (Tone: the modulation's depth, or the
+ * low-pass's cutoff, or NOISE's band's width; Decay: its falls, and over 50 its gate; Mod: the tone swung, on the
+ * beat's divisions or past them fast, its level too, NOISE's band's pitch; Drive) (its pitch, its accent and its
+ * slides still A's, as B's way has them):
+ *   PLUCK    a high FM pluck, an octave over: the modulation a bright tick gone in ~10 ms, the note soon after
+ *   BLIP     a computer's chatter: the note held while its pitch hops on 1/64ths round the scale, an octave and more
+ *            over (a sample and hold), a little FM: bleeps
+ *   BUZZ     two saws a little apart, through a low-pass falling and driven: a metallic buzz
+ *   SQUELCH  a saw through a resonant low-pass swept down each note (an accent, from higher): an acid squelch
+ *   ZAP      a sine falling into its note from two octaves over in ~25 ms, an octave over: a laser
+ *   NOISE    noise through a narrow band at the note, an octave over: a whistle of air */
+enum { LB_PLUCK, LB_BLIP, LB_BUZZ, LB_SQUELCH, LB_ZAP, LB_NOISE, LB_NTYPE };
+static const char *const LB_TYPE_NAME[LB_NTYPE] = {"PLUCK", "BLIP", "BUZZ", "SQUELCH", "ZAP", "NOISE"};
+static const struct {
+    int8_t oct;                        /* semitones over the register */
+    float ms;                          /* the level's fall (ms to 1/e; 0: held through its gate) */
+    float gate;                        /* its gate, of a step */
+    float gain;                        /* the level, matched to A's by RMS (a render of each, B alone: its level
+                                        * at 70 less at 0) */
+} LB_TYPE[LB_NTYPE] = {
+    {12, 70.0f, 0.9f, 1.05f},
+    {12, 0.0f, 0.8f, 0.79f},
+    {0, 90.0f, 0.75f, 1.04f},
+    {0, 0.0f, 0.8f, 0.78f},
+    {12, 60.0f, 0.8f, 1.03f},
+    {12, 45.0f, 0.9f, 2.06f},
+};
+static uint32_t lb_nz(void)
+{
+    ln.b.nz ^= ln.b.nz << 13;
+    ln.b.nz ^= ln.b.nz >> 17;
+    ln.b.nz ^= ln.b.nz << 5;
+    return ln.b.nz;
+}
+static void lb_strike(const world_t *w, int note, int acc, int glide_ok, int slides)
+{
+    lb_voice_t *v = &ln.b;
+    float step_s = s.tick_len * 6.0f / PS_SR, f, ms, dk = 1.0f, gk = 1.0f;
+    int sounding = v->t >= 0.0f, ty = ln.b_type < LB_NTYPE ? ln.b_type : LB_PLUCK, d = par[P_LB_DECAY];
+    if (d != 50) {                     /* LINE 2 SOUND's DECAY: its falls x0.25 .. x4; over 50 its gate longer too (to
+                                        * ~2.8x); under, a held type falls (600 ms at 50, quicker down) */
+        dk = fm_exp2f((float)(d - 50) / 25.0f);
+        if (d > 50)
+            gk = 1.0f + 0.6f * (dk - 1.0f);
+    }
+    ms = LB_TYPE[ty].ms > 0.0f ? LB_TYPE[ty].ms * dk : d < 50 ? 600.0f * fm_exp2f((float)(d - 50) / 10.0f) : 0.0f;
+    note += LB_TYPE[ty].oct;
+    f = note_hz(m.root + s.lift + w->line_oct + note) / PS_SR;
+    v->inc_to = f;
+    if (!(glide_ok && sounding) || ty == LB_BLIP || ty == LB_ZAP) {
+        v->inc = f;
+        if (!sounding)
+            v->ph = v->ph2 = v->mph = 0.0f;
+    }
+    v->type = (uint8_t)ty;
+    v->t = 0.0f;
+    v->gate = step_s * (slides ? 1.05f : LB_TYPE[ty].gate * gk);
+    v->env = 1.0f;
+    v->env_k = ms > 0.0f ? fm_expf(-1000.0f / (ms * PS_SR)) : 1.0f;
+    v->idx = acc ? 6.0f : 4.0f;        /* PLUCK's tick, ZAP's edge */
+    v->idx_k = fm_expf(-1000.0f / ((ty == LB_ZAP ? 20.0f : 10.0f) * dk * PS_SR));
+    v->sw = ty == LB_ZAP ? 2.0f : 1.0f;   /* ZAP: two octaves; the filters: the sweep's top */
+    v->sw_k = fm_expf(-1000.0f / ((ty == LB_ZAP ? 8.0f : ty == LB_BUZZ ? 45.0f : 70.0f) * dk * PS_SR));
+    v->cut = acc ? 1.4f : 1.0f;        /* (the sweep's height: an accent, higher) */
+    v->note = (int8_t)note;
+    v->hop_n = step_s * PS_SR * 0.25f; /* BLIP: a 1/64 */
+    v->hop = 0.0f;
+    v->pan_to = LN_PAN_B;
+    if (!sounding)
+        v->pan = v->pan_to;
+    (void)w;
+}
+#define LB_CUT_TOP 2500.0f              /* the saws' low-passes no higher: over it a saw's edge stands out (a click) */
+static float lb_saw(float ph, float inc)   /* a saw, its edge smoothed (polyBLEP) */
+{
+    float x = 2.0f * ph - 1.0f, t;
+    if (ph < inc) {
+        t = ph / inc;
+        x -= t + t - t * t - 1.0f;
+    } else if (ph > 1.0f - inc) {
+        t = (ph - 1.0f) / inc;
+        x -= t * t + t + t + 1.0f;
+    }
+    return x;
+}
+static float lb_svf_f(float hz)        /* a state variable filter's coefficient (kept under ~7 kHz: stable) */
+{
+    return 2.0f * fm_sin_pi(3.14159265f * fm_minf(hz, 7000.0f) / PS_SR);
+}
+static float lb_voice(float dt, float *l, float *r)   /* B's sample into l, r; returns it */
+{
+    lb_voice_t *v = &ln.b;
+    float env, x = 0.0f, inc, hz, bt = cf.lb_tone, sw = 0.0f;
+    if (cf.lb_dep > 0.0f) {            /* MOD: the tone swung (shut at 0, open at half) */
+        sw = -fm_sin_turns(v->mod_ph + 0.25f);
+        bt *= fm_exp2f(1.5f * cf.lb_dep * sw);
+        if ((v->mod_ph += cf.lb_inc) >= 1.0f)
+            v->mod_ph -= 1.0f;
+    }
+    if (v->t < 0.0f)
+        return 0.0f;
+    if (v->t < v->gate)
+        env = 1.0f;
+    else {
+        env = 1.0f - (v->t - v->gate) / 0.006f;
+        if (env <= 0.0f && v->amp < 0.001f) {
+            v->t = -1.0f;
+            v->amp = 0.0f;
+            return 0.0f;
+        }
+        if (env < 0.0f)
+            env = 0.0f;
+    }
+    v->env *= v->env_k;
+    v->amp += (env * v->env - v->amp) * 0.03f;   /* ~0.75 ms */
+    env = v->amp;
+    v->inc += (v->inc_to - v->inc) * 0.004f;   /* a slide: ~5 ms */
+    inc = v->inc;
+    switch (v->type) {
+    case LB_PLUCK:
+        v->idx = 0.3f + (v->idx - 0.3f) * v->idx_k;
+        x = fm_sin_turns(v->ph + v->idx * bt * fm_sin_turns(v->mph) * 0.159155f);
+        if ((v->mph += inc * 3.0f) >= 1.0f)
+            v->mph -= 1.0f;
+        break;
+    case LB_BLIP:
+        if ((v->hop -= 1.0f) <= 0.0f) {   /* a hop: another note round its own, on the scale */
+            v->hop += v->hop_n;
+            inc = v->inc = v->inc_to = note_hz(m.root + s.lift + W[world].line_oct + v->note +
+                                               ln_scale_note((int)(lb_nz() % 10u))) / PS_SR;
+        }
+        x = fm_sin_turns(v->ph + 1.2f * bt * fm_sin_turns(v->mph) * 0.159155f);
+        if ((v->mph += inc) >= 1.0f)
+            v->mph -= 1.0f;
+        break;
+    case LB_BUZZ:                      /* two saws, a low-pass of two poles falling, driven */
+        x = lb_saw(v->ph, inc) + lb_saw(v->ph2, inc * 1.006f);
+        if ((v->ph2 += inc * 1.006f) >= 1.0f)
+            v->ph2 -= 1.0f;
+        v->sw *= v->sw_k;
+        hz = fm_minf(inc * PS_SR * (2.0f + 10.0f * v->cut * bt * v->sw), LB_CUT_TOP);
+        {
+            float a = 6.2831853f * hz / PS_SR;
+            v->f_low += (x - v->f_low) * a;
+            v->f_low2 += (v->f_low - v->f_low2) * a;
+        }
+        x = fm_tanhf(v->f_low2 * 2.5f);
+        break;
+    case LB_SQUELCH:                   /* a saw, a resonant low-pass swept down */
+        v->sw *= v->sw_k;
+        hz = fm_minf(inc * PS_SR * (1.5f + 14.0f * v->cut * bt * v->sw), LB_CUT_TOP);
+        {
+            float f = lb_svf_f(hz), hi;
+            v->f_low += f * v->f_band;
+            hi = lb_saw(v->ph, inc) - v->f_low - 0.18f * v->f_band;
+            v->f_band += f * hi;
+        }
+        x = fm_tanhf(v->f_low * 1.5f);
+        break;
+    case LB_ZAP:                       /* falling into the note */
+        v->sw *= v->sw_k;
+        inc *= fm_exp2f(v->sw);
+        v->idx = v->idx * v->idx_k;
+        x = fm_sin_turns(v->ph + (0.15f * v->idx + cf.lb_zap) * bt * fm_sin_turns(v->mph) * 0.159155f);
+        if ((v->mph += inc) >= 1.0f)
+            v->mph -= 1.0f;
+        break;
+    default:                           /* NOISE: a narrow band at the note */
+        {
+            float f = lb_svf_f(cf.lb_dep > 0.0f ? inc * PS_SR * fm_exp2f(0.5f * cf.lb_dep * sw) : inc * PS_SR), hi,
+                  n = (float)(int32_t)lb_nz() * (1.0f / 2147483648.0f);   /* (MOD: the band swung; TONE: wider) */
+            v->f_low += f * v->f_band;
+            hi = n - v->f_low - 0.06f * cf.lb_tone * v->f_band;
+            v->f_band += f * hi;
+            x = v->f_band * cf.lb_nz_g;
+        }
+        break;
+    }
+    if ((v->ph += inc) >= 1.0f)
+        v->ph -= 1.0f;
+    v->t += dt;
+    if (cf.lb_am > 0.0f)               /* MOD, fast: the level swung too */
+        x *= 1.0f - cf.lb_am * (0.5f + 0.5f * sw);
+    if (cf.lb_drive > 0.0f)            /* DRIVE, as the line's */
+        x = fm_tanhf(x * cf.lb_drive) * cf.lb_cmp;
+    x = hp2(&v->hp[1], hp2(&v->hp[0], x * env, HP150), HP150) * 0.22f * LB_TYPE[v->type].gain;
+    v->pan += (v->pan_to - v->pan) * 0.003f;
+    *l += x * (1.0f - v->pan);
+    *r += x * (1.0f + v->pan);
+    return x;
+}
+static float lb_render(float dt, float *l, float *r)   /* B at LINE 2's level (gliding); returns the send */
+{
+    float bl = 0.0f, br = 0.0f, x;
+    ln.b_g += ((float)par[P_LB_LEVEL] / 70.0f - ln.b_g) * 0.002f;
+    x = lb_voice(dt, &bl, &br) * ln.b_g;
+    *l += bl * ln.b_g;
+    *r += br * ln.b_g;
     return x;
 }

@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 hacha
+# The line's STYLE (ALGORITHM on LINE SEQ): AUTO (each phrase, 8 bars, the sparse line or the riff, never both), SPARSE
+# (the phrase as it always was), RIFF (a short cell of sixteenths over and over: a pedal note and jumps off it, the
+# jumps moving with a melody; every 4 bars Mutate moves it, its rhythm staying). On a riff LINE SEQ's knobs are its
+# own: Density, Mutate, Jump (how it jumps), Hold (now and then a note held, over the step after it); on the
+# sparse line, its own again. LINE 2's AUTO, over a riff, answers only (no FILL, no CANON).
+# COLD SIGNAL, 152: a bar is 1.58 s; the line comes in after the intro's 16 bars.
+wait 2400   # the logo
+listen
+wait 600
+expect playing 1
+tap LFO
+wait 30
+tap LFO
+wait 30
+expect page 10
+expect line_style 0
+# SPARSE: COLD SIGNAL's phrase, ten steps of the 32; the knobs the sparse line's
+turn ALGO 1
+wait 30
+said SPARSE
+expect line_style 1
+expect line_riff 0
+expect line_on 10
+turn K4 -5
+wait 30
+expect param41 40
+turn K4 5
+wait 30
+expect param41 50
+# RIFF: the knobs its own (K4 HOLD: param62, 30 at first); Hold 0, every step of the cell a sixteenth, near all on
+turn ALGO 1
+wait 30
+said RIFF
+expect line_style 2
+expect line_riff 1
+expect param62 30
+turn K4 -15
+wait 30
+expect param62 0
+expect param41 50
+expect riff_holds 0
+expect line_on >26
+# Density 0: none; 100: all
+turn K1 -25
+wait 30
+expect param59 0
+expect param33 50
+expect line_on 0
+turn K1 50
+wait 30
+expect line_on 32
+turn K1 -25
+wait 30
+expect param59 50
+# Jump, how it jumps: low, more of the pedal, no doubles; high, more jumps, doubles at the cells' ends
+# (LFO held six times: the riff drawn anew)
+press LFO
+wait 700
+release LFO
+wait 1700
+press LFO
+wait 700
+release LFO
+wait 1700
+press LFO
+wait 700
+release LFO
+wait 1700
+press LFO
+wait 700
+release LFO
+wait 1700
+press LFO
+wait 700
+release LFO
+wait 1700
+press LFO
+wait 700
+release LFO
+wait 1700
+expect riff_jumps 13
+expect riff_doubles 0
+turn K3 -25
+wait 30
+expect param61 0
+expect param40 50
+expect riff_jumps <14
+expect riff_doubles 0
+turn K3 50
+wait 30
+expect param61 100
+expect riff_jumps >13
+expect riff_doubles >0
+turn K3 -25
+wait 30
+expect param61 50
+# Hold: now and then a note held, an eighth or so, among the sixteenths (30: a few in the two bars); 100, more
+turn K4 15
+wait 30
+expect param62 30
+expect riff_holds 3
+expect line_on 28
+turn K4 35
+wait 30
+expect param62 100
+expect riff_holds >3
+expect line_on <28
+turn K4 -35
+wait 30
+expect param62 30
+# round again: AUTO
+turn ALGO 1
+wait 30
+said AUTO
+expect line_style 0
+# into the line's phrases: it plays
+turn ALGO -1
+wait 30
+expect line_style 2
+# LINE 2 (OFF at first) on AUTO
+tap LFO
+wait 30
+expect page 11
+expect param55 0
+turn K1 1
+wait 30
+expect param55 1
+wait 30000
+expect lines >0
+# LINE 2 AUTO over the riff: an answer (3..6), never FILL (2) or CANON (7)
+expect lb_mode >2
+expect lb_mode <7
+wait 13000
+expect lb_mode >2
+expect lb_mode <7

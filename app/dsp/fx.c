@@ -30,6 +30,7 @@ static const char *const FX_NAME[FX_N] = {"1/4", "1/4T", "1/8", "1/8T", "LOW", "
                                           "WASH", "DUB", "FREEZE", "REVERSE", "TAPE", "RISER", "STAIRS", "GATE"};
 
 #define CAP_N 45056u                   /* frames: 1.02 s (two beats at 125 bpm are 42336) */
+#define CAP_SEAM 64u                   /* frames: the buffer's seam softened, each side (writing again after a hold) */
 static PLAT_POOL int16_t cap_buf[2][CAP_N];
 #define FL_N 512u                      /* FLANGE's own short ring: always written, held buffer or not */
 static int16_t fl_buf[2][FL_N];
@@ -54,6 +55,7 @@ static struct {
     int8_t buf_want;                   /* the buffer's effect pressed (-1 none) */
     uint8_t buf_on;                    /* the one playing is held (0: fading out) */
     uint8_t cap_hold;                  /* the buffer keeps what it has: a buffer's effect replays it */
+    uint8_t cap_seam;                  /* the frames still to write rising (the seam's new side) */
     bufv_t cur, old;                   /* the buffer's effect playing, and the one it took over from (fading) */
     float xf;                          /* the old one's share (1 to 0 over ~3 ms) */
     uint32_t cap_w;                    /* frames written */
@@ -126,6 +128,18 @@ static void fx_start(int id, float slice)   /* a buffer's effect from here (anot
     if (fx.cur.id >= 0) {
         fx.old = fx.cur;
         fx.xf = 1.0f;
+    }
+    if (fx.cap_hold) {                 /* the buffer held: the music now written after older music, a seam (REVERSE, a
+                                        * slice reaching back, reads over it): the old side falling to it, the new
+                                        * rising from it */
+        uint32_t k;
+        for (k = 0; k < CAP_SEAM; k++) {
+            uint32_t q = (fx.cap_w + CAP_N - CAP_SEAM + k) % CAP_N;
+            float g = (float)(CAP_SEAM - k) / (float)CAP_SEAM;
+            cap_buf[0][q] = (int16_t)((float)cap_buf[0][q] * g);
+            cap_buf[1][q] = (int16_t)((float)cap_buf[1][q] * g);
+        }
+        fx.cap_seam = (uint8_t)CAP_SEAM;
     }
     fx.cur.id = (int8_t)id;
     fx.cur.p0 = fx.cap_w;
@@ -276,8 +290,11 @@ static float fx_render(float tick_len, float *l, float *r, float upper_l, float 
     fl_w++;
     /* the buffer keeps the mix, unless a buffer's effect is replaying it */
     if (!fx.cap_hold) {
-        cap_buf[0][fx.cap_w % CAP_N] = (int16_t)(fm_clampf(dl * 0.5f, -1.0f, 1.0f) * 32767.0f);
-        cap_buf[1][fx.cap_w % CAP_N] = (int16_t)(fm_clampf(dr * 0.5f, -1.0f, 1.0f) * 32767.0f);
+        float sg = fx.cap_seam ? (float)(CAP_SEAM + 1u - fx.cap_seam) / (float)CAP_SEAM : 1.0f;   /* (a seam's) */
+        cap_buf[0][fx.cap_w % CAP_N] = (int16_t)(fm_clampf(dl * 0.5f * sg, -1.0f, 1.0f) * 32767.0f);
+        cap_buf[1][fx.cap_w % CAP_N] = (int16_t)(fm_clampf(dr * 0.5f * sg, -1.0f, 1.0f) * 32767.0f);
+        if (fx.cap_seam)
+            fx.cap_seam--;
     }
     if (fx.cur.id >= 0) {
         int hold, h2;

@@ -74,15 +74,15 @@ PLAY rests it. Press it again and it begins anew, sparse as before.
 5. **The phrase.** Eight small bars, one for each bar of the phrase; the one playing is lit. In a break or a build it counts that section's bars instead (see 8. Sections), and when a section is cued, `BREAK >`, `BUILD >` or `DROP >` waits there until the next bar.
 6. **The sound thrown.** The name of the one-shot sound you threw from the keys (see 6. The keys).
 7. **The left of the rule.** The name of what ALGORITHM has picked (see 4. Controls). Also what needs saying: `REC: NEXT BAR` while REC waits and `REC: BAR 1/4` while it takes (see 6. The keys), the minutes gone while AUTO PLAY is on (see 5.5), and `SAVE: KEEP IT` on GLOBAL when something is not saved.
-8. **The page.** The name of the page you are on, and a row of 15 small bars, one for each page, with the shown one lit.
+8. **The page.** The name of the page you are on, and a row of 16 small bars, one for each page, with the shown one lit.
 9. **The knobs.** The name, the value and a thin bar for each of K1 to K4. A knob you have just turned lights up.
 
-Two pages have a picture of their own instead of the lanes. On MIX it is the mixer, six strips (see 5.13). On ECHO it is the grid of sixteen effects and the six parts (see 7. The performance).
+Two pages have a picture of their own instead of the lanes. On MIX it is the mixer, six strips (see 5.14). On ECHO it is the grid of sixteen effects and the six parts (see 7. The performance).
 
 The colours move with the music. The hues sway slowly together, sink in a break, spin faster and faster through a
-build and jump at the drop. THEME, on the global page, chooses the palette (see 5.15).
+build and jump at the drop. THEME, on the global page, chooses the palette (see 5.16).
 
-Every button glows dim, and the button of the page you are on glows bright. The others light up when they have something to say. LIGHTS, on the global page, sets how bright the glow is (see 5.15).
+Every button glows dim, and the button of the page you are on glows bright. The others light up when they have something to say. LIGHTS, on the global page, sets how bright the glow is (see 5.16).
 
 | Button | When it lights |
 | --- | --- |
@@ -101,7 +101,7 @@ Every button glows dim, and the button of the page you are on glows bright. The 
 
 ### Opening a page
 
-**Turn SELECT (2) and it goes through the 15 pages in order, from MAIN to GLOBAL.** Every page can be reached this way. It stops at the ends.
+**Turn SELECT (2) and it goes through the 16 pages in order, from MAIN to GLOBAL.** Every page can be reached this way. It stops at the ends.
 
 **The coloured buttons (8) are shortcuts to the pages.** Press one to jump to its page. Press it again to step through that button's pages.
 
@@ -111,12 +111,12 @@ Every button glows dim, and the button of the page you are on glows bright. The 
 | SEQ | BREAK, BUILD, AUTO |
 | SEL | KICK, BASS |
 | ENV | PERC, EVENTS |
-| LFO | LINE, LINE SEQ, ATMOS |
+| LFO | LINE, LINE SEQ, LINE 2, ATMOS |
 | EDIT | MIX |
 | FX | ECHO |
 | GLO | GLOBAL |
 
-Only LFO does one more thing. On LINE and LINE SEQ, hold it for half a second and the page stays, and the line's phrase is drawn anew from the next bar (see 5.10).
+Only LFO does one more thing. On LINE, LINE SEQ and LINE 2, hold it for half a second and the page stays, and the line's phrase is drawn anew from the next bar (see 5.10).
 
 ### The other controls
 
@@ -142,6 +142,7 @@ They are not saved (see 10. Saving).
 | MAIN | Turns the kit. Turn it forward and one or a few of the sounding parts take another type from the next bar; the more you turn within a bar, the more parts change, up to three. Turn it back for the kit before, up to eight steps. |
 | GROOVE | The shape of the bass. |
 | KICK, BASS, PERC, EVENTS, LINE, LINE SEQ, ATMOS | The type of that part, one of five or six. The new type begins from the part's next note. |
+| LINE 2 | The type of the line's second voice, B, one of its own six. |
 | MIX | The type of the track TRACK has chosen. |
 | ECHO | The kind of echo. |
 | BREAK, BUILD, AUTO, GLOBAL | Nothing. |
@@ -150,8 +151,8 @@ They are not saved (see 10. Saving).
 
 ## 5. The pages
 
-There are 15. The four knobs always belong to the page you are on. Each knob is listed with what you hear as it turns.
-The default is in brackets. A part's level and its send into the echo are on MIX only (see 5.13).
+There are 16. The four knobs always belong to the page you are on. Each knob is listed with what you hear as it turns.
+The default is in brackets. A part's level and its send into the echo are on MIX only (see 5.14).
 
 ### 5.1 MAIN
 
@@ -300,7 +301,7 @@ place of the lanes: the effect is lit, the
 part out is dark. The page you are on stays, with its knobs, and so does what the keys do; touch anything and the page's
 own picture is back. The keys AUTO PLAY plays
 light up as if they were pressed. On the ECHO page, tap a dark part's black key to bring the part back. The atmos is not cut
-but slowly faded down and up again, now and then, and its fader on MIX moves with it (see 5.13).
+but slowly faded down and up again, now and then, and its fader on MIX moves with it (see 5.14).
 
 You can play along. What you turn of what the set moves (the four knobs of MAIN, TEMPO, ROOT, BREAKS, the LENGTH of
 builds) stays yours for 32 bars, then goes back to the set: the four knobs and TEMPO by degrees, BREAKS and LENGTH at
@@ -413,7 +414,7 @@ ALGORITHM picks the type.
 
 The line is a phrase that repeats, two bars of sixteenths, played high over the bass. It comes in after the
 intro, and as each phrase begins it plays or rests: some worlds keep it nearly always, some seldom. Its notes are
-drawn at random from the world's scale, and its movement is on LINE SEQ.
+drawn at random from the world's scale, and its movement is on LINE SEQ. A second voice for it is on LINE 2.
 
 - BITE (default 50): how hard each note bites at its start, from muted to bright.
 - DECAY (default 50): how fast that bite fades, from quick to a long swell.
@@ -446,7 +447,50 @@ The line's phrase itself. Its 32 steps show at once, so you hear a change straig
 
 ALGORITHM picks the type, as on LINE. Holding LFO draws the phrase anew here too (`NEW PHRASE`).
 
-### 5.12 ATMOS
+### 5.12 LINE 2
+
+![The LINE 2 page: PLUCK in the rule, Mode AUTO, Level 70, Octave SAME, Density 50; in the LINE lane the notes of the second voice show dimmer and thinner where the first rests](img/screen-line-2.png "LINE 2")
+
+The line's second voice, B. The first voice, A, is the line of LINE and LINE SEQ. B shares its phrase: it fills the
+rests, answers it or follows it. B reads A as it plays, so a turn of a knob on LINE SEQ changes both at once. The LINE
+lane on the screen shows B's notes where A rests, dimmer and thinner.
+
+- MODE (default OFF): how B shares the phrase with A.
+- LEVEL (default 70): how loud B is. At 70 it is as loud as A. The level, the send and the mute of LINE on MIX act on both voices together.
+- OCTAVE (default SAME): SAME, or +1 OCT for B an octave above where its type would sit.
+- DENSITY (default 50): how many of B's notes sound. At 50 B follows every note of A that it answers. Under 50 it drops some. Over 50 it adds notes between them. In FILL it is how many of A's rests B fills.
+
+| Mode | What B does |
+| --- | --- |
+| OFF | B is silent. The line is A alone, its notes alternating slightly left and right. |
+| AUTO | One of FILL, ANSWER 1/2, ANSWER 1, ANSWER 2, ANSWER 4 and CANON is chosen at each phrase (8 bars), seldom the same twice running. |
+| FILL | B plays on some of the sixteenths where A rests, so the two together sound like one busier line. B's note is A's last note, an octave above it, or A's next note. |
+| ANSWER 1/2 | Call and response every half bar. A plays only in the first half of each bar. B answers in the second half, with A's rhythm and notes from half a bar before, a few of them changed (A's previous note, or the root). |
+| ANSWER 1 | The same, a bar each: A the first bar of the two-bar phrase, B the second. |
+| ANSWER 2 | The same, two bars each: A plays the phrase's two bars, then rests for two bars while B answers on the same steps, with A's notes from two bars before, a few of them changed (A's previous note, or the root). |
+| ANSWER 4 | The same, four bars each: A plays the phrase twice, then B plays it twice. It lines up with the 8 bars counted from the last drop. |
+| CANON | B follows A a dotted eighth (3 sixteenths) later, all of it. Both sound. |
+
+Whenever MODE is not OFF, A sits left and B right.
+
+B is a synth of its own, with its own envelopes, not the FM synth of the line. B's notes, accents and slides come from A as the MODE has them. ALGORITHM picks B's type here, from six of its own (default PLUCK). The rule shows B's type on this page. They are matched in level to the line.
+
+| Type | Sound |
+| --- | --- |
+| PLUCK | A high FM pluck, an octave above. A bright tick at the start, gone in about 10 ms, the note soon after. |
+| BLIP | A computer's chatter. While a note is held, its pitch hops every 1/64 round the scale, an octave and more above, with a little FM: bleeps. It keeps A's rhythm but not A's exact notes. |
+| BUZZ | Two saws a little apart through a low-pass that falls each note, driven: a metallic buzz. In the line's own register. |
+| SQUELCH | A saw through a resonant low-pass swept down each note, higher on an accent: an acid squelch. In the line's own register. |
+| ZAP | A sine falling into its note from two octaves above in about 25 ms, an octave above: a laser. |
+| NOISE | Noise through a narrow band at the note, an octave above: a whistle of air. |
+
+BITE, DECAY, LENGTH and DRIVE on LINE act on A only. B's sound is its type's. DENSITY, MUTATE, RANGE and SLIDE on
+LINE SEQ change A's phrase, and B follows at once. In a break B stays as A does, softer. If the CPU is overloaded and the
+music makes itself lighter (see 13. Troubleshooting), B is dropped too.
+
+Hold LFO on this page and the phrase is drawn anew from the next bar (`NEW PHRASE`).
+
+### 5.13 ATMOS
 
 ![The ATMOS page: MIST in the rule, Colour 50, Air 50, Motion 50, Depth 50](img/screen-atmos.png "ATMOS")
 
@@ -470,7 +514,7 @@ ALGORITHM picks the type.
 | GRAIN | Breaks the chord into grains with more air, a forest's crackle. |
 | PULSE | Cuts the chord in time with the music, in a pattern of sixteenths, a pad that breathes with the groove. |
 
-### 5.13 MIX
+### 5.14 MIX
 
 ![The MIX page: six strips KICK, BASS, PERC, EVT, LINE and ATM with their meters, PERC framed, HISS at the left of the rule, and the knobs Track PERC, Level 80, Send 0, Mute OFF](img/screen-mix.png "MIX")
 
@@ -485,7 +529,7 @@ rule.
 - MUTE (default OFF): turn right to mute the part, left to bring it back. It is the same as the black keys on ECHO (see 7. The
   performance).
 
-### 5.14 ECHO
+### 5.15 ECHO
 
 ![The ECHO page: the grid of sixteen effects and the six parts, PING-PONG in the rule, Feedback 42, Tone 50, Time 3/16, Level 50](img/screen-echo.png "ECHO")
 
@@ -506,7 +550,7 @@ ALGORITHM picks the kind of echo.
 | TAPE | Wavers, darker and slightly driven. |
 | SMEAR | Blurs each repeat more, towards a reverb. |
 
-### 5.15 GLOBAL
+### 5.16 GLOBAL
 
 ![The GLOBAL page: SAVE: KEEP IT and GLOBAL in the rule, Lights HIGH, Theme NEON, CPU 0%](img/screen-global.png "GLOBAL, with changes not saved")
 
@@ -747,7 +791,7 @@ If you hear nothing, check that PLAY is lit and that MASTER is up. The logo is s
 
 If the colours seem lost, check THEME on GLOBAL: MONO has no colour.
 
-If the CPU reads `%!`, the music has made itself lighter for a while (see 5.15).
+If the CPU reads `%!`, the music has made itself lighter for a while (see 5.16).
 
 If the installer doesn't find the FM-1, use Chrome or Edge, allow MIDI when the browser asks, and close any other
 programs that use the FM-1's MIDI port.

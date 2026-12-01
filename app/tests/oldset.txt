@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 hacha
-# Settings saved by older versions are taken: an 8's (without AUTO's two), a 7's (without MORPH too)
+# Settings saved by older versions are taken: an A's (without LINE 2's four), a 9's, an 8's (without AUTO's two), a 7's (without MORPH too), a B's (without the riff's four), a C's (without LINE 2 SOUND's four)
 wait 3000   # the logo, then the play
 turn K1 5
 wait 30
@@ -51,3 +51,97 @@ expect world 3
 expect param0 60
 expect auto_len 2
 expect perform 50
+# an A's (without LINE 2's four): AUTO's three kept where they were after its parameters, LINE 2's at their defaults
+wait 3000
+tap SEQ
+wait 30
+tap SEQ
+wait 30
+tap SEQ
+wait 30
+expect page 4
+turn K4 10
+wait 30
+expect perform 70
+oldset A
+reboot
+wait 600
+expect world 3
+expect param0 60
+expect auto_len 2
+expect perform 70
+expect param55 0
+expect param56 70
+expect param57 0
+expect param58 50
+# a B's (without the riff's four): LINE 2's and AUTO's kept, the riff's at their defaults
+wait 3000
+tap LFO
+wait 30
+tap LFO
+wait 30
+expect page 10
+turn ALGO 2
+wait 30
+expect line_riff 1
+turn K4 10
+wait 30
+expect param62 >30
+tap LFO
+wait 30
+expect page 11
+turn K2 -10
+wait 30
+expect param56 <70
+oldset B
+reboot
+wait 600
+expect world 3
+expect param0 60
+expect auto_len 2
+expect perform 70
+expect param56 <70
+expect param59 50
+expect param60 50
+expect param61 50
+expect param62 30
+# a C's (without LINE 2 SOUND's four): the riff's and LINE 2's kept, LINE 2 SOUND's at their defaults
+wait 3000
+tap HOME
+wait 30
+tap LFO
+wait 30
+tap LFO
+wait 30
+expect page 10
+turn ALGO 2
+wait 30
+expect line_riff 1
+turn K4 10
+wait 30
+expect param62 >30
+tap LFO
+wait 30
+expect page 11
+turn K2 -10
+wait 30
+expect param56 <70
+tap LFO
+wait 30
+expect page 12
+turn K1 10
+wait 30
+expect param63 >50
+oldset C
+reboot
+wait 600
+expect world 3
+expect param0 60
+expect auto_len 2
+expect perform 70
+expect param56 <70
+expect param62 >30
+expect param63 50
+expect param64 50
+expect param65 0
+expect param66 0

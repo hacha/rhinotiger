@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 hacha
 # LFO held on either LINE page: the line's phrase drawn anew as the next bar begins, the page stays; tapped there it
-# goes on to the next page (LINE, LINE SEQ, ATMOS, LINE) as it is let go. From any other page LFO goes to LINE as it is pressed, held or not.
+# goes on to the next page (LINE, LINE SEQ, LINE 2, LINE 2 SOUND, ATMOS, LINE) as it is let go. From any other page LFO goes to LINE as it is pressed, held or not.
 # COLD SIGNAL, 152: a bar is 1.58 s. "phrases": the line's phrases drawn whole (the start draws the first).
 wait 2400   # the logo (face, characters, all): silent, the play begins as it goes
 listen
@@ -38,10 +38,16 @@ expect page 10
 said NEW PHRASE
 wait 1700
 expect phrases 3
-# tapped again: ATMOS, and once more LINE
+# tapped again: LINE 2, LINE 2 SOUND, ATMOS, and once more LINE
 tap LFO
 wait 50
 expect page 11
+tap LFO
+wait 50
+expect page 12
+tap LFO
+wait 50
+expect page 13
 tap LFO
 wait 50
 expect page 9
@@ -65,6 +71,11 @@ expect phrases 3
 tap LFO
 wait 50
 expect page 10
+# (the sparse phrase: STYLE, ALGORITHM here, held SPARSE; the riff, line-riff)
+turn ALGO 1
+wait 30
+expect line_style 1
+expect line_riff 0
 # Mutate (K2) 0 first: nothing rewritten meanwhile
 turn K2 -25
 wait 30
