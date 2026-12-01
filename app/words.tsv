@@ -28,11 +28,14 @@ KIT BACK	kit back
 ONE TYPE	one type
 LINE SEQ	line sequence
 LINE 2	line 2
+LINE 2 SOUND	line 2 sound
 ANSWER 1/2	answer, half a bar
 ANSWER 1	answer, a bar
 ANSWER 2	answer, two bars
 ANSWER 4	answer, four bars
 +1 OCT	plus one octave
++0 OCT	plus zero octave
+-1 OCT	minus one octave
 ROOT A	root A
 SWAMP RADIO	swamp radio
 UNDER THE ROOTS	under the roots
@@ -242,3 +245,9 @@ ARP	arp
 DRIVE	drive
 FLANGE	flange
 AUTO	auto
+STYLE	style
+SPARSE	sparse
+RIFF	riff
+JUMP	jump
+HOLD	hold
+MOD	modulation

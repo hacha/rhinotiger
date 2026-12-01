@@ -193,7 +193,7 @@ if __name__ == "__main__":
     fx = names("app/dsp/fx.c", r"FX_NAME\[FX_N\] = \{(.*?)\};")
     assert len(sounds) == 16 and len(rhythms) == 11 and len(fx) == 16, (sounds, rhythms, fx)
     (IMG / "keys-throw.svg").write_text(keys(sounds, rhythms))
-    (IMG / "keys-fx.svg").write_text(keys(fx, ["KICK", "BASS", "PERC", "EVENTS", "LINE", "ATMOS", "FILL", "HALF", "GAP",
+    (IMG / "keys-fx.svg").write_text(keys(fx, ["KICK", "BASS", "PERC", "EVENTS", "ATMOS", "LINE", "FILL", "HALF", "GAP",
                                                "K+B OUT", "ALL"], ["REPEAT", "FILTER", "SPACE", "MOTION"]))
     (IMG / "panel.svg").write_text(panel())
     (IMG / "screen-map.svg").write_text(screen_map())

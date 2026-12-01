@@ -19,7 +19,7 @@
  * pedals, wider jumps (an octave and more), some of them down, more accents, a 32nd's double now and then at a
  * cell's end. Hold: now and then a note held, an eighth (or a dotted one), over the step after it, among the
  * sixteenths (where in the two bars: the phrase's, not the cell's; the jumps the more; a slide out of one now and
- * then): 0 none; 100 a third of them or so, the cell going on under them as it was. Its tone
+ * then): 0 none; 100 a third of the jumps, a sixth of the pedals (a quarter of the notes or so), the cell going on under them as it was. Its tone
  * breathes over 16 bars (the modulation opening and closing), the jumps brighter than the pedal. AUTO: the line or
  * the riff each phrase (8 bars), never both; the knobs are the one playing's.
  *
