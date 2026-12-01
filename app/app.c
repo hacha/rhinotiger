@@ -35,10 +35,11 @@
  *  12 LINE 2 (LFO, a third)  the line's second voice, B: K1 Mode (how it shares the phrase: OFF, AUTO, FILL, ANSWER
  *                            1/2, ANSWER 1, ANSWER 2, ANSWER 4, CANON), K2 its Level, K3 its Octave (-1 one under A's,
  *                            +0 A's, +1 one over), K4 its Density;
- *                            ALGORITHM its type (a synth of its own: PLUCK, BLIP, BUZZ, SQUELCH, ZAP, NOISE)
- *  13 LINE 2 SOUND (LFO, a fourth)  B's sound: K1..K4 Tone (brighter, darker), Decay (its fall; over the middle
- *                            longer notes too), Mod (0 none; low, its tone swinging on the beat's divisions, a
- *                            wobble; high, fast, its level too, a buzz), Drive; ALGORITHM its type, as on LINE 2
+ *                            ALGORITHM its type (A's FM voice: SAME, A's type; or ACID .. CRUSH, the line's)
+ *  13 LINE 2 SOUND (LFO, a fourth)  B's sound, moved from A's (50: as A's): K1..K4 Tone (darker, brighter), Decay
+ *                            (its fall and its notes shorter, longer), Mod (its own: 0 none; low, its modulation
+ *                            swinging on the beat's divisions, a wobble; high, fast, its level too, a buzz), Drive
+ *                            (LINE's, less, more); ALGORITHM its type, as on LINE 2
  *                            On any LINE page LFO acts as it is let go (tapped: the next); held, the line's
  *                            phrase drawn anew from the next bar
  *  14 ATMOS (LFO, a fifth)   K1..K4 Colour, Air, Motion (its sway's speed; past the middle the sway also opens and

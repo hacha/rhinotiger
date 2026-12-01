@@ -141,7 +141,7 @@ expect auto_len 2
 expect perform 70
 expect param56 <70
 expect param62 >30
-expect param63 50
-expect param64 50
+expect param63 40
+expect param64 35
 expect param65 0
-expect param66 0
+expect param66 50

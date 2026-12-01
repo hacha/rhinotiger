@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 hacha
 # LINE 2 (LFO, a third time): the line's second voice, B, and how it shares the phrase with A. K1 MODE (OFF, AUTO,
-# FILL, ANSWER 1/2, ANSWER 1, ANSWER 2, ANSWER 4, CANON), K2 its level, K3 its octave, K4 its density; ALGORITHM its type (a synth of its
-# own, not A's FM).
+# FILL, ANSWER 1/2, ANSWER 1, ANSWER 2, ANSWER 4, CANON), K2 its level, K3 its octave, K4 its density; ALGORITHM its type (A's
+# FM voice: SAME, A's type, or one of the line's).
 # COLD SIGNAL, 152: a bar is 1.58 s; the line comes in after the intro's 16 bars.
 wait 2400   # the logo
 listen
@@ -35,26 +35,27 @@ expect param55 0
 expect lb_mode 0
 expect lb_on 0
 expect lb_notes 0
-# ALGORITHM: B's type, a synth of its own (PLUCK at first; BLIP, BUZZ, SQUELCH, ZAP, NOISE), A's type as it was
+# ALGORITHM: B's type, A's voice (SAME at first: A's type; then the line's: ACID, GLASS, GROWL, REED, BEND, CRUSH),
+# A's type as it was
 expect lb_type 0
 expect line_type 0
 turn ALGO 1
 wait 30
 expect lb_type 1
-said BLIP
+said ACID
 expect line_type 0
 turn ALGO 2
 wait 30
 expect lb_type 3
-said SQUELCH
-turn ALGO 3
+said GROWL
+turn ALGO 4
 wait 30
 expect lb_type 0
-said PLUCK
+said SAME
 turn ALGO -1
 wait 30
-expect lb_type 5
-said NOISE
+expect lb_type 6
+said CRUSH
 turn ALGO 1
 wait 30
 expect lb_type 0

@@ -55,10 +55,11 @@ enum { P_ENERGY, P_DETAIL, P_DARK, P_DRIFT,                  /* MAIN: the macros
                                                               * (-1 under A's, 0 A's, 1 over), how many of its notes */
        P_RF_DENSITY, P_RF_MUTATE, P_RF_JUMP, P_RF_HOLD,      /* LINE SEQ on a riff (STYLE): its own Density, Mutate;
                                                               * how it jumps, now and then a note held */
-       P_LB_TONE, P_LB_DECAY, P_LB_MOD, P_LB_DRIVE,          /* LINE 2 SOUND: B's tone (brighter, darker), its fall
-                                                              * (quicker, slower), a modulation swinging it (0 none;
+       P_LB_TONE, P_LB_DECAY, P_LB_MOD, P_LB_DRIVE,          /* LINE 2 SOUND: B's from A's (50: as A's): its tone
+                                                              * (darker, brighter), its fall and length (shorter,
+                                                              * longer), a modulation swinging it (its own: 0 none;
                                                               * low, a wobble on the beat's divisions; high, fast, a
-                                                              * buzz), driven (0: clean) */
+                                                              * buzz), LINE's Drive less or more */
        P_NPARAMS };
 typedef struct {
     const char *name;
@@ -172,9 +173,9 @@ int ps_type_now(int part);
 int ps_ntypes(int part);
 const char *ps_type_name(int part, int t);
 void ps_line_new(void);                /* the line's phrase drawn anew as the next bar begins */
-/* the line's second voice, B (LINE 2): its type (a synth of its own: PS_NLBTYPE of them; ALGORITHM on LINE 2), and
- * its MODE's names */
-#define PS_NLBTYPE 6
+/* the line's second voice, B (LINE 2): its type (ALGORITHM on LINE 2: SAME, A's, then the line's types; PS_NLBTYPE of
+ * them), and its MODE's names */
+#define PS_NLBTYPE 7
 void ps_line_b_type(int t);
 int ps_line_b_type_now(void);
 const char *ps_line_b_type_name(int t);

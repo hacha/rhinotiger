@@ -174,7 +174,7 @@ static const ps_param_t PAR[P_NPARAMS] = {
     {"MORPH", 0, 100, 40},
     {"MODE", 0, PS_NLBMODE - 1, 0}, {"LEVEL", 0, 100, 70}, {"OCTAVE", -1, 1, 0}, {"DENSITY", 0, 100, 50},
     {"DENSITY", 0, 100, 50}, {"MUTATE", 0, 100, 50}, {"JUMP", 0, 100, 50}, {"HOLD", 0, 100, 30},
-    {"TONE", 0, 100, 50}, {"DECAY", 0, 100, 50}, {"MOD", 0, 100, 0}, {"DRIVE", 0, 100, 0},
+    {"TONE", 0, 100, 40}, {"DECAY", 0, 100, 35}, {"MOD", 0, 100, 0}, {"DRIVE", 0, 100, 50},
 };
 static const uint8_t BREAK_BARS[5] = {0, 4, 8, 16, 32};   /* P_BREAK_LEN (0: the world's) */
 static const uint8_t BUILD_BARS[3] = {2, 4, 8};           /* P_BUILD_LEN */
@@ -331,12 +331,11 @@ static struct {
     float o_len;                       /* OPEN: the open hat's length, of its type's (50: 1) */
     float l_wet, l_k, l_g;             /* the line's DRIVE: its layer's share (0: none), its shaper's gain, the
                                         * voice's level kept */
-    float lb_tone, lb_nz_g, lb_zap;    /* LINE 2 SOUND's TONE: B's brightness (1: its type's own); NOISE's level kept
-                                        * as its band widens; ZAP's modulation staying (0: none) */
+    float lb_tone;                     /* LINE 2 SOUND's TONE: B's modulation, of A's (1: as A's) */
     float lb_dep, lb_inc, lb_am;       /* MOD: its swing's depth (0: none), its step (turns a sample), the level's
                                         * share swung (fast: a buzz) */
     uint8_t lb_sync;                   /* (the swing on the beat's divisions: anew each beat) */
-    float lb_drive, lb_cmp;            /* DRIVE: B's, as the line's (0: none), its loudness kept */
+    float lb_wet, lb_k, lb_g;          /* DRIVE: B's, as the line's (LINE's, less or more) */
     float a_rate;                      /* MOTION: the atmos's sway, turns a sample */
     float a_more;                      /* MOTION past the middle: the sway deeper and opening the atmos (0..1) */
     float p_thin, p_lp;                /* the percussion's TONE: over 50 the hats thinner (their high-passes' a, less);
@@ -520,7 +519,7 @@ int ps_colour_now(void) { return s.type[PART_BASS]; }
 void ps_line_new(void) { line_new = 1; }
 void ps_line_b_type(int t)
 {
-    if (t >= 0 && t < LB_NTYPE)
+    if (t >= 0 && t < PS_NLBTYPE)
         cmd_post((uint32_t)CMD_TYPE << 16 | 7u << 8 | (uint32_t)t);   /* (7: B's) */
 }
 int ps_line_b_type_now(void) { return ln.b_type; }
@@ -532,7 +531,11 @@ void ps_line_style(int v)
 int ps_line_style_now(void) { return ln.style; }
 int ps_line_riff_now(void) { return ln_riff(); }
 const char *ps_line_style_name(int v) { return LS_NAME[(unsigned)v % LS_N]; }
-const char *ps_line_b_type_name(int t) { return LB_TYPE_NAME[(unsigned)t % LB_NTYPE]; }
+const char *ps_line_b_type_name(int t)   /* SAME (A's), then the line's */
+{
+    t = (int)((unsigned)t % PS_NLBTYPE);
+    return t ? TYPE_NAME[PART_LINE][t - 1] : "SAME";
+}
 const char *ps_lb_mode_name(int v)
 {
     static const char *const NAME[PS_NLBMODE] = {"OFF", "AUTO", "FILL", "ANSWER 1/2", "ANSWER 1", "ANSWER 2", "ANSWER 4", "CANON"};
@@ -765,7 +768,7 @@ static void cmd_do(uint32_t c)         /* (render, as a block begins) */
     case CMD_TYPE:
         if ((c >> 8 & 7u) < NPART && (c & 7u) < ntypes((int)(c >> 8 & 7u)))
             s.type[c >> 8 & 7u] = (uint8_t)(c & 7u);
-        else if ((c >> 8 & 7u) == 7u && (c & 7u) < LB_NTYPE)   /* the line's B */
+        else if ((c >> 8 & 7u) == 7u && (c & 7u) < PS_NLBTYPE)   /* the line's B */
             ln.b_type = (uint8_t)(c & 7u);
         else if ((c >> 8 & 7u) == 6u && (c & 7u) < LS_N)      /* the line's style */
             ln.style = (uint8_t)(c & 7u);
@@ -995,15 +998,13 @@ void ps_init(void)
     s.a_rng = 0x2545F491u;
     for (k = 0; k < EV_NVOICE; k++)
         ev.v[k].t = -1.0f;
-    LNA.t = ln.b.t = -1.0f;
-    ln.b.nz = 0x1B873593u;
+    LNA.t = LNB.t = -1.0f;
     ln.b_rng = 0x6C8E9CF5u;            /* (B's own dice) */
-    ln.b_type = LB_PLUCK;
+    ln.b_type = 0;                     /* (SAME) */
     ln.b_g = 1.0f;
     ln.auto_mode = LB_ANS_H;
     ln.rf_rng = 0x3C6EF372u;           /* (the riff's own dice) */
     ln.style = LS_AUTO;
-    ln.bright = 1.0f;
     ln.auto_style = LS_SPARSE;
     rf_draw();
     ev.last_type = -1;
@@ -1940,14 +1941,20 @@ static void flush_states(void)         /* as a block begins: what decays towards
     s.a_lvl = fm_flush(s.a_lvl), s.a_lp[0] = fm_flush(s.a_lp[0]), s.a_lp[1] = fm_flush(s.a_lp[1]);
     s.e_lp[0] = fm_flush(s.e_lp[0]), s.e_lp[1] = fm_flush(s.e_lp[1]);
     s.c_low = fm_flush(s.c_low), s.c_band = fm_flush(s.c_band), s.p_lp[0] = fm_flush(s.p_lp[0]), s.p_lp[1] = fm_flush(s.p_lp[1]);
-    LNA.lp = fm_flush(LNA.lp), ln.b.f_low = fm_flush(ln.b.f_low), ln.b.f_band = fm_flush(ln.b.f_band);
-    ln.b.f_low2 = fm_flush(ln.b.f_low2);
+    LNA.lp = fm_flush(LNA.lp), LNB.lp = fm_flush(LNB.lp), LNA.dlp = fm_flush(LNA.dlp), LNB.dlp = fm_flush(LNB.dlp);
     fx.wet = fm_flush(fx.wet), fx.lo_g = fm_flush(fx.lo_g), fx.hi_g = fm_flush(fx.hi_g);
     fx.band_g = fm_flush(fx.band_g), fx.fl_g = fm_flush(fx.fl_g), fx.riser_g = fm_flush(fx.riser_g), fx.gate_g = fm_flush(fx.gate_g);
     fx.wash_g = fm_flush(fx.wash_g), fx.dub_g = fm_flush(fx.dub_g), fx.frz_g = fm_flush(fx.frz_g), fx.ret_lift = fm_flush(fx.ret_lift);
 }
 
 
+/* the line's DRIVE (A's; B's, from it): its layer's share, its shaper's gain, the voice's level kept */
+static void line_drive(int v, float *wet, float *k, float *g)
+{
+    *wet = (float)v / 100.0f;
+    *k = 1.0f + 3.0f * *wet;           /* x1 .. x4 into the tanh */
+    *g = 1.0f / (1.0f + *wet * (0.4f + 0.6f * *wet));   /* (the layer's adding: by RMS, a riff alone) */
+}
 static void coefs(const world_t *w)    /* as a block begins: what changes slowly */
 {
     static const int8_t IV[2][3] = {{24, 31, 36}, {24, 30, 25}};   /* the atmos over the root: fifths; dark, a tritone and a second */
@@ -1991,18 +1998,14 @@ static void coefs(const world_t *w)    /* as a block begins: what changes slowly
         cf.b_len = v <= 50 ? fm_exp2f((float)(v - 50) / 25.0f) : 1.0f + (0.95f / w->gate - 1.0f) * (float)(v - 50) / 50.0f;
     }
     cf.o_len = fm_exp2f((float)(par[P_PERC_OPEN] - 50) / 25.0f);   /* x0.25 .. x4 */
-    cf.l_wet = (float)par[P_LINE_DRIVE] / 100.0f;
-    cf.l_k = 1.0f + 3.0f * cf.l_wet;   /* x1 .. x4 into the tanh */
-    cf.l_g = 1.0f / (1.0f + cf.l_wet * (0.4f + 0.6f * cf.l_wet));   /* (the layer's adding: by RMS, a riff alone) */
-    {   /* LINE 2 SOUND: TONE x0.31 .. x3.2 (50: the type's own); MOD 1..59 a swing on a beat's divisions (1/8, 1/8T,
-         * 1/16, 1/16T, 1/32), deeper as it turns, 60..100 from 1/32's rate up two octaves (20 .. 80 Hz at 150 bpm),
-         * the level swung too, more: a buzz; DRIVE as LINE's */
+    line_drive(par[P_LINE_DRIVE], &cf.l_wet, &cf.l_k, &cf.l_g);
+    {   /* LINE 2 SOUND, B's from A's (50: as A's): TONE x0.42 .. x2.4; MOD (its own) 1..59 a swing on a beat's
+         * divisions (1/8, 1/8T, 1/16, 1/16T, 1/32), deeper as it turns, 60..100 from 1/32's rate up two octaves (20 ..
+         * 80 Hz at 150 bpm), the level swung too, more: a buzz; DRIVE: LINE's, 0 100 less .. 100 100 more */
         static const uint8_t DIV[5] = {2, 3, 4, 6, 8};
         int t = par[P_LB_TONE], mo = par[P_LB_MOD], d = par[P_LB_DRIVE];
         float beat = (float)TPB * s.tick_len;
-        cf.lb_tone = t == 50 ? 1.0f : fm_exp2f((float)(t - 50) / 30.0f);
-        cf.lb_nz_g = t == 50 ? 1.0f : fm_sqrtf(cf.lb_tone);
-        cf.lb_zap = t > 50 ? 0.5f * (cf.lb_tone - 1.0f) : 0.0f;
+        cf.lb_tone = t == 50 ? 1.0f : fm_exp2f((float)(t - 50) / 40.0f);
         cf.lb_dep = cf.lb_am = 0.0f;
         cf.lb_sync = 0;
         if (mo > 0 && mo < 60) {
@@ -2014,8 +2017,7 @@ static void coefs(const world_t *w)    /* as a block begins: what changes slowly
             cf.lb_dep = 1.0f;
             cf.lb_am = 0.15f + 0.6f * (float)(mo - 60) / 40.0f;
         }
-        cf.lb_drive = d ? 1.0f + 0.08f * (float)d : 0.0f;
-        cf.lb_cmp = cf.lb_drive > 0.0f ? fm_powf(cf.lb_drive, -0.3f) / fm_tanhf(cf.lb_drive) : 1.0f;
+        line_drive(clampi(par[P_LINE_DRIVE] + 2 * (d - 50), 0, 100), &cf.lb_wet, &cf.lb_k, &cf.lb_g);
     }
     {   /* MOTION: 0.0125 .. 0.05 Hz (50) .. 0.8 Hz; past 50 the sway deeper and opening and closing it too */
         int v = par[P_ATMOS_MOTION];
@@ -2187,7 +2189,7 @@ void ps_render(float *outl, float *outr, uint32_t n)
             {   /* the line: softer in a break, and more of it into the echo */
                 float lg = line_g * pg[PART_LINE] * (s.sec == SEC_BREAK ? 0.6f : 1.0f);
                 send += ln_render(w, dt, &ll, &lr) * lg * (s.sec == SEC_MAIN ? 0.5f : 1.2f) * line_send;
-                if (ln.b.t >= 0.0f)    /* B (LINE 2) */
+                if (LNB.t >= 0.0f)     /* B (LINE 2) */
                     send += lb_render(dt, &ll, &lr) * lg * (s.sec == SEC_MAIN ? 0.5f : 1.2f) * line_send;
                 ll *= lg;
                 lr *= lg;
