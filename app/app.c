@@ -140,6 +140,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lr[2 * i + 1] = (int32_t)(eng_r[i] * gain_now);
     }
     pc = (plat_ticks24() - t0) * 441u / (n * 2400u);   /* (ticks of 24 MHz, of n frames' at 44.1 kHz) */
+#ifdef PLAT_HOST
+    pc = plat_cpu_pct();                 /* (the host's clock is the simulation's: its own reading) */
+#endif
     if (pc > cpu_peak)
         cpu_peak = pc;
 }

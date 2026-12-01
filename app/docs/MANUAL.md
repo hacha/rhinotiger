@@ -71,7 +71,7 @@ PLAY rests it. Press it again and it begins anew, sparse as before.
 2. **The tempo**, in beats per minute.
 3. **The beat lamp.** It blinks on the beat, and is white on the first beat of a bar.
 4. **The lanes.** Five rows, KICK, BASS, PERC, EVENTS and LINE. Each shows the bar that is playing, one cell for every sixteenth: a taller block is a harder hit, a dot is a rest, and a white cell marks the sixteenth sounding now. The line draws its notes by height. The lane of the part whose page you are on is brightest; a muted part is dark.
-5. **The phrase.** Eight small bars, one for each bar of the phrase; the one playing is lit. In a break or a build it counts that section's bars instead (see 8. Sections), and when a section is cued, `BREAK >`, `BUILD >` or `DROP >` waits there until the next bar.
+5. **The phrase.** Eight small bars, one for each bar of the phrase; the one playing is lit. In a break or a build it counts that section's bars instead (see 8. Sections), and when a section is cued, `BREAK >`, `BUILD >` or `DROP >` waits there until the next bar. While the music is lighter (see 5.17), `LIGHTER` shows at the bottom left under the lanes, to the right of that cue if there is one.
 6. **The sound thrown.** The name of the one-shot sound you threw from the keys (see 6. The keys).
 7. **The left of the rule.** The name of what ALGORITHM has picked (see 4. Controls). Also what needs saying: `REC: NEXT BAR` while REC waits and `REC: BAR 1/4` while it takes (see 6. The keys), the minutes gone while AUTO PLAY is on (see 5.5), and `SAVE: KEEP IT` on GLOBAL when something is not saved.
 8. **The page.** The name of the page you are on, and a row of 17 small bars, one for each page, with the shown one lit.
@@ -529,8 +529,8 @@ B is played with the line's own FM voice, the same as A, so the two sound like o
 | CRUSH | Breaks the sound into coarse steps, a broken machine. |
 
 BITE, DECAY, LENGTH and DRIVE on LINE act on B as on A, and so does the riff's slow tone breath (see 5.12). Held notes (HOLD) are A's only. B's sound is moved from A's on LINE 2 SOUND (see 5.14). DENSITY, MUTATE, RANGE and SLIDE on
-LINE SEQ change A's phrase, and B follows at once. In a break B stays as A does, softer. If the CPU is overloaded and the
-music makes itself lighter (see 13. Troubleshooting), B is dropped too.
+LINE SEQ change A's phrase, and B follows at once. In a break B stays as A does, softer. If the audio is overloaded and the
+music makes itself lighter (see 5.17), B keeps playing on two cores, only without its DRIVE layer. On one core it is dropped, and its notes on the LINE lane are drawn grey while it is.
 
 Hold LFO on this page and the phrase is drawn anew from the next bar (`NEW PHRASE`).
 
@@ -587,15 +587,18 @@ ALGORITHM picks the kind of echo.
 
 ### 5.17 GLOBAL
 
-![The GLOBAL page: SAVE: KEEP IT and GLOBAL in the rule, Lights HIGH, Theme NEON, CPU 0%](img/screen-global.png "GLOBAL, with changes not saved")
+![The GLOBAL page: SAVE: KEEP IT and GLOBAL in the rule, Lights HIGH, Theme NEON, 2 CORES 0/1%](img/screen-global.png "GLOBAL, with changes not saved")
 
 The settings for the screen and the buttons, and the page to save from (see 10. Saving).
 
 - LIGHTS (default LOW): the glow of the buttons: OFF, LOW or HIGH.
 - THEME (default NEON): the colours of the screen and how they move.
-- CPU: how much of its time the audio is using, in percent. It is only a reading; the knob does nothing. If it says,
-  for example, `83%!`, the music came close to what the FM-1 can compute, and it has made the sound a little simpler
-  for a few seconds.
+- 2 CORES (or 1 CORE): how much of its time the audio is using, as `now/peak%`: the load now, and the longest block in the last 3 seconds. It is only a reading; the knob does nothing. It is named `2 CORES` while the FM-1's second core runs and `1 CORE` when it does not. If it ends in `%!`, for example `83/96%!`, the music came close to what the FM-1 can compute, and it has gone lighter (see below).
+- LIGHTER: how many times the music has gone lighter since it was switched on. It is only a reading too.
+
+The second core renders ATMOS a block ahead, with no delay, and EVENTS a block behind (the one-shot sounds the generator throws, and the keys' throws too), about 5.8 ms later than on one core. If the second core cannot run, it is given up and everything runs on the first.
+
+When one audio block uses more than 90% of its time, the music goes lighter until 8 seconds after the last such block: ATMOS plays one note of its chord, EVENTS at most 3 at once (instead of 5), and there is no FLANGE. `LIGHTER` shows on the playing screen while it lasts. LINE 2 (voice B) is dropped only on one core.
 
 | THEME | Colours and motion |
 | --- | --- |
@@ -826,7 +829,7 @@ If you hear nothing, check that PLAY is lit and that MASTER is up. The logo is s
 
 If the colours seem lost, check THEME on GLOBAL: MONO has no colour.
 
-If the CPU reads `%!`, the music has made itself lighter for a while (see 5.17).
+If the 2 CORES (or 1 CORE) reading on GLOBAL ends in `%!`, or `LIGHTER` shows under the lanes, the music has made itself lighter for a while (see 5.17).
 
 If the installer doesn't find the FM-1, use Chrome or Edge, allow MIDI when the browser asks, and close any other
 programs that use the FM-1's MIDI port.
