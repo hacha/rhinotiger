@@ -120,9 +120,12 @@ static volatile float au_fade = 1.0f;    /* AUTO PLAY's set ending (auto.h) */
 
 static volatile uint8_t boot_hold;       /* at boot, till the logo goes (or PLAY or MIDI's start, stop or continue):
                                          * the engine held, silent, so the play begins whole as the logo leaves */
+static volatile uint32_t cpu_peak;       /* the render's longest block these 3 seconds so far, % of its time */
+static uint32_t cpu_peak_shown, cpu_peak_at;   /* (the last 3 seconds', shown; when they began) */
+static volatile uint32_t shed_n;         /* how often it went lighter since the start */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    uint32_t i;
+    uint32_t i, t0 = plat_ticks24(), pc;
     float gain = au_fade * (float)master_q12 / 4096.0f * 8388000.0f;   /* MASTER, read once a block: the engine's 1.0 (its
                                                                 * limit) is full scale at the top */
     if (boot_hold) {                         /* the logo: silence, the engine not yet begun (it starts as it went) */
@@ -136,6 +139,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lr[2 * i] = (int32_t)(eng_l[i] * gain_now);
         lr[2 * i + 1] = (int32_t)(eng_r[i] * gain_now);
     }
+    pc = (plat_ticks24() - t0) * 441u / (n * 2400u);   /* (ticks of 24 MHz, of n frames' at 44.1 kHz) */
+    if (pc > cpu_peak)
+        cpu_peak = pc;
 }
 
 void app_panic(void) { ps_play(0); }
@@ -143,6 +149,8 @@ void app_panic(void) { ps_play(0); }
 static volatile uint32_t shed_at;        /* the render last over its time (plat_ms; 0: not lately) */
 void app_overload(void)                  /* the render over 90 % of its time: lighter, for 8 seconds after the last */
 {
+    if (!shed_at)
+        shed_n++;
     ps_shed(1);
     shed_at = plat_ms() | 1u;
 }
@@ -176,6 +184,8 @@ void app_init(void)
 {
     int p, ok;
     ps_init();
+    if (plat_cpu2_set(1) == 0)           /* the second core (only now, at power-on): the atmos renders there */
+        ps_cores(plat_cpu2_run, plat_cpu2_wait, plat_cpu2_on);
     {   /* (a C's: without LINE 2 SOUND's four; a B's: without the riff's four too, AUTO's three after its parameters; an A's: without LINE 2's four too; a 9's: without PERFORM too; an 8's:
          * without AUTO's two too; a 7's: without MORPH too, the last parameter) */
         int n = plat_store_load(OBJ_SETTINGS, &set, sizeof set);
@@ -450,7 +460,8 @@ static uint32_t app_ms(void)
 static const char *knob_name(int page, int k)
 {
     if (page == PG_GLOBAL)
-        return k == 0 ? "LIGHTS" : k == 1 ? "THEME" : k == 2 ? "CPU" : "";
+        return k == 0 ? "LIGHTS" : k == 1 ? "THEME" : k == 2 ? (plat_cpu2_on() ? "2 CORES" : "1 CORE") : "LIGHTER";   /* (one
+                                                         * core: the second given up, or never started) */
     if (page == PG_BUILD)
         return k == 0 ? "TYPE" : k == 1 ? "ENDING" : k == 2 ? "LENGTH" : "";
     if (page == PG_AUTO)
@@ -500,15 +511,22 @@ static void knob_value(int page, int k, char *t, int32_t *pos, int32_t *span)   
             str_put(t, 12, theme_name(set.theme));
             *pos = set.theme;
             *span = NTHEME - 1;
-        } else if (k == 2) {             /* the audio's load, of its budget (read only; the device's) */
-            uint32_t c = plat_cpu_pct();
+        } else if (k == 2) {             /* the audio's load, of its budget (the device's), and the render's longest
+                                          * block in the last 3 seconds (read only) */
+            uint32_t c = plat_cpu_pct(), pk = cpu_peak_shown;
             uint32_t k = 0;
             int_text((int32_t)c, t);
+            while (t[k])
+                k++;
+            t[k++] = '/';
+            int_text((int32_t)pk, t + k);
             while (t[k])
                 k++;
             str_put(t + k, 4, ps_shedding() ? "%!" : "%");   /* (!: lighter, the render was near its time) */
             *pos = (int32_t)(c > 100u ? 100u : c);
             *span = 100;
+        } else {                         /* how often it went lighter since the start (read only) */
+            int_text((int32_t)shed_n, t);
         }
         return;
     }
@@ -629,6 +647,8 @@ static void knob_turn(int k, int32_t d)
     char t[16];
     int32_t pos, span;
     uint32_t since = plat_ms() - ui.turned_at[k];   /* (since its last detent: how fast it turns) */
+    if (page == PG_GLOBAL && k >= 2)     /* (CPU, LIGHTER: read only, not lit by a turn) */
+        return;
     ui.turned_at[k] = plat_ms();
     ui.redraw = 1;
     if (page == PG_GLOBAL) {
@@ -1516,7 +1536,8 @@ static void draw_lanes(uint32_t now)
 {
     uint32_t tick = ps_ui.tick ? ps_ui.tick - 1u : 0u;
     int32_t i, range = ps_line_range();
-    int focus = page_lane(ui.page);
+    int focus = page_lane(ui.page), shed_now = ps_shedding(), b_gone = shed_now && !plat_cpu2_on();   /* (B kept
+                                                         * lighter on two cores: the events render on the second) */
     uint8_t st[24];
     static const int8_t ROW_LANE[NLANE] = {LANE_KICK, LANE_BASS, LANE_PERC, LANE_EVENTS, LANE_LINE};   /* (as the
                                                                                                   * sounds' pages) */
@@ -1536,10 +1557,10 @@ static void draw_lanes(uint32_t now)
             uint16_t c = here ? (muted ? C_GRAY : C_WHITE) : muted ? C_LINE : part_col(LANE_HUE[lane] + i * 96 / per, v);
             if (!st[i]) {
                 cv_rect(x, base - 1, w, 1, here ? C_GRAY : muted ? C_LINE : part_col(LANE_HUE[lane] + i * 96 / per, 55));
-            } else if (lane == LANE_LINE) {  /* (B's, where A rests: dimmer, thinner) */
+            } else if (lane == LANE_LINE) {  /* (B's, where A rests: dimmer, thinner; lighter, grey: not heard) */
                 int b = st[i] >> 7, h = ((st[i] & 0x7F) - 1) * 11 / (range > 0 ? range : 1);
                 cv_rect(x, base - 3 - (h > 11 ? 11 : h), w, b ? 2 : 3,
-                        b && !here ? (muted ? C_LINE : part_col(LANE_HUE[lane] + i * 96 / per, f ? 150 : 110)) : c);
+                        b && (!here || b_gone) ? (muted || b_gone ? C_LINE : part_col(LANE_HUE[lane] + i * 96 / per, f ? 150 : 110)) : c);
             } else {
                 int32_t h = st[i] == 1 ? 5 : st[i] == 2 ? 9 : 13;
                 if (here && flare && !muted)
@@ -1561,6 +1582,9 @@ static void draw_lanes(uint32_t now)
         if (ps_ui.cued)                      /* a cue waiting for the next bar */
             cv_text(8, 126, &FONT_XS, ps_ui.cued == PS_CUE_DROP ? "DROP >" : ps_ui.cued == PS_CUE_BUILD ? "BUILD >" : "BREAK >",
                     C_WHITE);
+        if (shed_now)                        /* lighter: the render near its time, some of the rest not heard (on one
+                                              * core LINE 2 too) */
+            cv_text(ps_ui.cued ? 62 : 8, 126, &FONT_XS, "LIGHTER", C_HI);
     }
     {   /* a key's event, named at the right; the rhythm a black key holds, named left of it */
         int32_t xr = 236;
@@ -1832,6 +1856,21 @@ void app_frame(void)
     if (ui.msg_until && now >= ui.msg_until) {
         ui.msg_until = 0;
         ui.redraw = 1;
+    }
+    {   /* lighter, or not, or once more: shown at once (LIGHTER under the lanes, GLOBAL's K3 and K4) */
+        static uint32_t shown;
+        uint32_t st = shed_n << 2 | (uint32_t)plat_cpu2_on() << 1 | (uint32_t)ps_shedding();   /* (and one core: 1 CORE) */
+        if (st != shown) {
+            shown = st;
+            ui.redraw = 1;
+        }
+    }
+    if (now - cpu_peak_at >= 3000u) {    /* CPU's peak: the last 3 seconds' */
+        cpu_peak_at = now;
+        cpu_peak_shown = cpu_peak;
+        cpu_peak = 0;
+        if (ui.page == PG_GLOBAL)
+            ui.redraw = 1;
     }
     if (ui.world_until && now >= ui.world_until) {
         ui.world_until = 0;

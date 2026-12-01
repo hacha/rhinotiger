@@ -62,13 +62,43 @@ typedef struct {                       /* a voice: A the line's own, B its answe
                                         * back, its low-pass, its low cut's coefficient (the note's) */
     hp2_t dhp[2];
     uint8_t b;                         /* B (LINE 2 SOUND's Mod and Drive; A: LINE's Drive) */
+    uint8_t dry;                       /* this note without DRIVE's layer (B, struck lighter on two cores) */
 } ln_voice_t;
 typedef struct {                       /* how a voice's note is played: of the world's, the knobs' */
     float bite, ms_k, gate_k;          /* the modulation's height; its fall's time; the gate, of a step's */
     float hold, bright;                /* steps more (a riff's held note); the modulation's breath (1: none) */
+    float step_s, dark;                /* a step's seconds, the macro's Dark: as it strikes (B's strike: taken on the
+                                        * second core, these from the first) */
 } ln_feel_t;
+typedef struct {                       /* a voice's DRIVE and B's MOD, a block's (A's: cf.l_*; B's: cf.lb_*) */
+    float wet, k, g;                   /* DRIVE: its layer's share, its shaper's gain, the level kept */
+    float dep, inc, am;                /* MOD: its swing's depth (0: none), its step, the level's (B only) */
+} ln_par_t;
+static int lb_two(void);               /* the second core running (psy.c): the lighter render keeps B, without its
+                                        * DRIVE's layer */
 #define GRIT_BIAS 0.4f                 /* DRIVE's layer's tanh's lean, */
 #define GRIT_BIAS0 0.379949f           /* tanh(GRIT_BIAS): its rest taken off */
+#define GRIT_N 512u                    /* the layer's tanh as a table (no exp2, no divide a sample): -4.5 .. 4.5, its */
+#define GRIT_X 4.5f                    /* inputs' range (x4 and the lean: -3.6 .. 4.4), linear between (3e-5 off) */
+static float grit_t[GRIT_N + 1u];
+static void grit_init(void)
+{
+    uint32_t i;
+    for (i = 0; i <= GRIT_N; i++)
+        grit_t[i] = fm_tanhf(-GRIT_X + 2.0f * GRIT_X * (float)i / (float)GRIT_N) - GRIT_BIAS0;
+}
+static float grit(float x)             /* tanh(x) - GRIT_BIAS0 */
+{
+    float u = (x + GRIT_X) * ((float)GRIT_N / (2.0f * GRIT_X)), f;
+    uint32_t i;
+    if (u <= 0.0f)
+        return grit_t[0];
+    if (u >= (float)GRIT_N)
+        return grit_t[GRIT_N];
+    i = (uint32_t)u;
+    f = u - (float)i;
+    return grit_t[i] + f * (grit_t[i + 1u] - grit_t[i]);
+}
 #define LN_DOWN 0.5f                   /* DRIVE's layer: an octave under the note, */
 #define LN_DCUT 0.55f                  /* cut under a little over half the note (its own fundamental mostly gone: the
                                         * note's pitch stays; what is left, the body) */
@@ -491,11 +521,13 @@ static void ln_feel(ln_feel_t *fe)     /* A's: LINE's Bite, Decay, Length (50: t
     fe->gate_k = 0.4f + 1.2f * (float)par[P_LINE_LEN] / 100.0f;
     fe->hold = 0.0f;
     fe->bright = 1.0f;
+    fe->step_s = s.tick_len * 6.0f / PS_SR;
+    fe->dark = m.dark;
 }
 static void ln_strike(const world_t *w, ln_voice_t *v, int type, float f, int acc, int glide_ok, int slides, float pan,
                       const ln_feel_t *fe)
 {
-    float step_s = s.tick_len * 6.0f / PS_SR;
+    float step_s = fe->step_s;
     int sounding = v->t >= 0.0f, glide = glide_ok && sounding;
     float bite = fe->bite, ms = w->line_ms * fe->ms_k;
     v->inc_to = f;
@@ -507,7 +539,7 @@ static void ln_strike(const world_t *w, ln_voice_t *v, int type, float f, int ac
     }
     v->t = 0.0f;
     v->gate = step_s * (slides ? 1.05f : w->line_gate * fe->gate_k);
-    v->idx = w->line_index * (acc ? 1.5f : 1.0f) * (1.0f + 0.4f * m.dark) * bite;
+    v->idx = w->line_index * (acc ? 1.5f : 1.0f) * (1.0f + 0.4f * fe->dark) * bite;
     v->idx_floor = w->line_index * 0.15f * bite;
     v->idx_k = fm_expf(-1000.0f / (ms * PS_SR));
     v->ratio = w->line_ratio;
@@ -637,7 +669,7 @@ static void ln_step(const world_t *w, uint32_t t, uint32_t bar, uint32_t rb, uin
     mode = lb_mode();
     if (ln_a_on(w, i))
         ln_a_strike(w, i, mode, rb, pos16, 0);
-    if (mode != LB_OFF && !shed && lb_on(w, i)) {   /* B (lighter: none) */
+    if (mode != LB_OFF && !(shed && !lb_two()) && lb_on(w, i)) {   /* B (lighter, on one core: none) */
         uint32_t j = lb_from(mode, i);
         int follows = mode != LB_FILL && ln_on(w, j);
         lb_strike(w, lb_note(w, i), lb_acc(w, mode, i), follows && ln_slide(w, (j + LN_STEPS - 1u) % LN_STEPS),
@@ -646,16 +678,17 @@ static void ln_step(const world_t *w, uint32_t t, uint32_t bar, uint32_t rb, uin
     }
 }
 
-static float ln_voice(ln_voice_t *v, float dt, float *l, float *r)   /* a voice's sample into l, r; returns it (the send) */
+static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, float *r)   /* a voice's sample into l,
+                                                                                      * r; returns it (the send) */
 {
     float env, x, mo, idx, sw = 0.0f;
-    const float wet = v->b ? cf.lb_wet : cf.l_wet;
+    const float wet = v->dry ? 0.0f : p->wet;
     if (v->t < 0.0f)
         return 0.0f;
     if (v->t < v->gate)
         env = 1.0f;
     else {
-        env = 1.0f - (v->t - v->gate) / 0.006f;
+        env = 1.0f - (v->t - v->gate) * (1.0f / 0.006f);
         if (env <= 0.0f && v->amp < 0.001f) {
             v->t = -1.0f;
             v->amp = 0.0f;
@@ -676,10 +709,10 @@ static float ln_voice(ln_voice_t *v, float dt, float *l, float *r)   /* a voice'
             v->wah_ph -= 1.0f;
         idx *= 1.0f - v->wah * (0.5f + 0.5f * fm_sin_turns(v->wah_ph));
     }
-    if (v->b && cf.lb_dep > 0.0f) {    /* B: LINE 2 SOUND's MOD, the modulation swung (shut at 0, open at half) */
+    if (p->dep > 0.0f) {               /* B: LINE 2 SOUND's MOD, the modulation swung (shut at 0, open at half) */
         sw = -fm_sin_turns(ln.b_mod_ph + 0.25f);
-        idx *= fm_exp2f(1.5f * cf.lb_dep * sw);
-        if ((ln.b_mod_ph += cf.lb_inc) >= 1.0f)
+        idx *= fm_exp2f(1.5f * p->dep * sw);
+        if ((ln.b_mod_ph += p->inc) >= 1.0f)
             ln.b_mod_ph -= 1.0f;
     }
     mo = fm_sin_turns(v->mph);
@@ -701,7 +734,7 @@ static float ln_voice(ln_voice_t *v, float dt, float *l, float *r)   /* a voice'
         x = v->hx;
     }
     if (v->drive > 0.0f)               /* (GROWL) */
-        x = fm_tanhf(x * v->drive) * (1.0f / 0.987f);
+        x = tanh_l(x * v->drive) * (1.0f / 0.987f);
     v->t += dt;
     if (wet > 0.0f) {                  /* DRIVE: a squelch under the note, heard with it (the type's voice a little
                                         * under it), the two kept as loud as the voice alone */
@@ -712,18 +745,18 @@ static float ln_voice(ln_voice_t *v, float dt, float *l, float *r)   /* a voice'
             v->dc -= 1.0f;
         if ((v->dm += di) >= 1.0f)
             v->dm -= 1.0f;
-        d = fm_tanhf(d * (v->b ? cf.lb_k : cf.l_k) + GRIT_BIAS) - GRIT_BIAS0;   /* leaning: its evens, a rasp */
+        d = grit(d * p->k + GRIT_BIAS);   /* leaning: its evens, a rasp */
         v->dlp += (d * env - v->dlp) * 0.85f;
         d = hp2(&v->dhp[1], hp2(&v->dhp[0], v->dlp, v->dhp_a), v->dhp_a) * LN_DLEVEL * wet;
         v->lp += (x - v->lp) * 0.6f;
         x = (hp2(&v->hp[1], hp2(&v->hp[0], v->lp, HP150), HP150) * (1.0f - 0.3f * wet) + d) * 0.22f
-            * (v->b ? cf.lb_g : cf.l_g) * v->gain;
+            * p->g * v->gain;
     } else {
         v->lp += (x - v->lp) * 0.6f;
         x = hp2(&v->hp[1], hp2(&v->hp[0], v->lp, HP150), HP150) * 0.22f * v->gain;
     }
-    if (v->b && cf.lb_am > 0.0f)       /* B: MOD, fast: the level swung too */
-        x *= 1.0f - cf.lb_am * (0.5f + 0.5f * sw);
+    if (p->am > 0.0f)                  /* B: MOD, fast: the level swung too */
+        x *= 1.0f - p->am * (0.5f + 0.5f * sw);
     v->pan += (v->pan_to - v->pan) * 0.003f;   /* ~8 ms */
     *l += x * (1.0f - v->pan);
     *r += x * (1.0f + v->pan);
@@ -731,8 +764,11 @@ static float ln_voice(ln_voice_t *v, float dt, float *l, float *r)   /* a voice'
 }
 static float ln_render(const world_t *w, float dt, float *l, float *r)   /* A; returns the send */
 {
+    ln_par_t p;
     (void)w;
-    return ln_voice(&LNA, dt, l, r);
+    p.wet = cf.l_wet, p.k = cf.l_k, p.g = cf.l_g;
+    p.dep = p.inc = p.am = 0.0f;
+    return ln_voice(&LNA, &p, dt, l, r);
 }
 /* B's voice (ALGORITHM on LINE 2 or LINE 2 SOUND): A's, the line's FM, its type SAME (A's) or one of the line's;
  * LINE's Bite, Decay, Length and Drive on it as on A, LINE 2 SOUND's moving it from them (Tone: the modulation's
@@ -754,12 +790,15 @@ static void lb_strike(const world_t *w, int note, int acc, int glide_ok, int sli
     fe.bright = bright;
     LNB.b = 1;
     ln_strike(w, &LNB, ty, f, acc, glide_ok, slides, LN_PAN_B, &fe);
+    LNB.dry = shed;                    /* (lighter, two cores: B on, its layer not) */
 }
-static float lb_render(float dt, float *l, float *r)   /* B at LINE 2's level (gliding); returns the send */
+static float lb_render(const ln_par_t *p, float level, float dt, float *l, float *r)   /* B at LINE 2's level (level:
+                                                                                         * its target, gliding);
+                                                                                         * returns the send */
 {
     float bl = 0.0f, br = 0.0f, x;
-    ln.b_g += ((float)par[P_LB_LEVEL] / 70.0f - ln.b_g) * 0.002f;
-    x = ln_voice(&LNB, dt, &bl, &br) * ln.b_g;
+    ln.b_g += (level - ln.b_g) * 0.002f;
+    x = ln_voice(&LNB, p, dt, &bl, &br) * ln.b_g;
     *l += bl * ln.b_g;
     *r += br * ln.b_g;
     return x;

@@ -394,8 +394,8 @@ static float fx_render(float tick_len, float *l, float *r, float upper_l, float 
         float f = fx.bp_f;
         svf(fx.svf_bp[0], dl, f, 0.5f);
         svf(fx.svf_bp[1], dr, f, 0.5f);
-        dl += (fm_tanhf(1.6f * fx.svf_bp[0][1]) - dl) * fx.band_g;
-        dr += (fm_tanhf(1.6f * fx.svf_bp[1][1]) - dr) * fx.band_g;
+        dl += (tanh_l(1.6f * fx.svf_bp[0][1]) - dl) * fx.band_g;
+        dr += (tanh_l(1.6f * fx.svf_bp[1][1]) - dr) * fx.band_g;
     }
     if (fx.fl_g > 0.001f) {            /* a 0.6 to 5 ms delay, swept once in two bars-ish (0.4 Hz) */
         float d;

@@ -139,6 +139,9 @@ LAST	last
 LENGTH	length
 LEVEL	level
 LIGHTS	lights
+LIGHTER	lighter
+1 CORE	one core
+2 CORES	two cores
 LINE	line
 LIQUID	liquid
 LOW	low

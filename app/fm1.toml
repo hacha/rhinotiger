@@ -10,6 +10,8 @@ ble = false                    # no radio
 usb_audio_in = true            # the music recordable over USB
 usb_audio_out = false
 midi_stamp = true              # MIDI in stamped as it lands: an optional clock followed evenly
+cpu2 = true                    # the second core: the atmos and the events render there (dsp/psy.c core2_job)
+cpu2_fallback = true           # a unit whose second core fails: one core from then on, not a restart
 # the site
 tagline = "Generative dark psytrance and hi-tech for the FM-1"
 repo = "https://github.com/hacha/rhinotiger"

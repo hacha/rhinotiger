@@ -110,6 +110,21 @@ static struct {
     int last_type;                     /* the latest thrown (the host's checks) */
 } ev;
 
+/* the voices sound on the second core (dsp/psy.c core2_job), a block late: what the first core's steps and keys
+ * begin or cut, queued as it comes, goes over with the piece of the block it falls in, done where that piece renders */
+enum { EVC_START, EVC_CUT };
+typedef struct {
+    uint8_t kind;                      /* EVC_START: a voice begins; EVC_CUT: the sounding ones of live's cut */
+    uint8_t live, type, shed;          /* (a key's, AUTO PLAY's; EVENTS' ALGORITHM; lighter: fewer at once) */
+    int16_t i;                         /* its note in a run */
+    recipe_t r;
+    float f, bite, level;              /* its pitch (PITCH in it), its bite, its level */
+} ev_cmd_t;
+#define EV_QN 16u
+static ev_cmd_t ev_q[EV_QN];           /* this piece's, so far */
+static uint32_t ev_qn;
+static float ev_sp;                    /* SPREAD, the block's (the second core's: ev_chunk) */
+
 #define TAKE_BARS 4u                   /* the keys' loop: at most four bars (REC again: the bars till then) */
 #define TAKE_N 96u
 static struct {
@@ -234,11 +249,47 @@ static recipe_t key_recipe(int k)      /* key 0 is F3 (MIDI 53): a white key's s
 static float fvar(uint8_t var, int i) { return (float)((var * (i * 2 + 7) + i * 53) & 63) / 63.0f; }   /* 0..1 */
 
 /* a voice for a recipe's note: i is the note's place in its run, bite 0..1 the key's pressure */
-static void ev_voice(const recipe_t *r, int i, float bite, float level)
+static void ev_voice(const recipe_t *r, int i, float bite, float level)   /* a voice begins: queued (ev_voice_go) */
 {
+    ev_cmd_t *c;
+    if (ev_qn >= EV_QN)                /* (more at once than ever come: the rest not heard) */
+        return;
+    c = &ev_q[ev_qn++];
+    c->kind = EVC_START;
+    c->live = ev.live_next;
+    ev.live_next = 0;
+    c->type = (uint8_t)s.type[PART_EVENTS];
+    c->shed = shed;
+    c->i = (int16_t)i;
+    c->r = *r;
+    c->f = note_hz(r->note + par[P_EV_PITCH]);   /* (PITCH: semitones) */
+    c->bite = bite;
+    c->level = level;
+    ev.fired++;
+}
+static void ev_cut(int live)           /* the sounding ones of live's (1: a key's; 2: AUTO PLAY's) cut: queued */
+{
+    if (ev_qn >= EV_QN)
+        return;
+    ev_q[ev_qn].kind = EVC_CUT;
+    ev_q[ev_qn].live = (uint8_t)live;
+    ev_qn++;
+}
+static void ev_cut_go(int live)
+{
+    int k;
+    for (k = 0; k < EV_NVOICE; k++)
+        if (ev.v[k].t >= 0.0f && ev.v[k].live == (uint8_t)live && ev.v[k].ck == 0.0f)
+            ev.v[k].ck = ev.v[k].t + 0.015f;
+}
+static void ev_voice_go(const ev_cmd_t *c)   /* (the job's) */
+{
+    const recipe_t *r = &c->r;
+    int i = c->i;
+    float bite = c->bite, level = c->level;
     evoice_t *v = 0;
     int k;
-    float f = note_hz(r->note + par[P_EV_PITCH]), a = fvar(r->var, 0), b = fvar(r->var, 1);   /* (PITCH: semitones) */
+    float f = c->f, a = fvar(r->var, 0), b = fvar(r->var, 1);
     int full = 0;
     evoice_t *q = 0;
     for (k = 0; k < EV_NVOICE; k++) {  /* as many as may sound (EV_MOST; lighter: fewer) already: the quietest is cut, */
@@ -252,7 +303,7 @@ static void ev_voice(const recipe_t *r, int i, float bite, float level)
                 q = c;
         }
     }
-    if (q && full >= (shed ? EV_MOST_SHED : EV_MOST))
+    if (q && full >= (c->shed ? EV_MOST_SHED : EV_MOST))
         q->ck = q->t + 0.015f;
     if (!v) {                          /* not one free: the oldest gives way */
         v = &ev.v[0];
@@ -263,8 +314,7 @@ static void ev_voice(const recipe_t *r, int i, float bite, float level)
     if (r->run == RUN_STAIRS)
         f *= fm_exp2f((float)(i * (r->type <= EV_GROWL ? -3 : 3)) / 12.0f);   /* up a minor third a step (low: down) */
     v->t = 0.0f;
-    v->live = ev.live_next;
-    ev.live_next = 0;
+    v->live = c->live;
     v->ck = 0.0f;
     v->cph = v->mph = 0.0f;
     v->cn = 0;
@@ -319,7 +369,7 @@ static void ev_voice(const recipe_t *r, int i, float bite, float level)
     v->hold = 0;
     v->rev = 0;
     v->chop = 0.0f;
-    switch (s.type[PART_EVENTS]) {
+    switch (c->type) {
     case 1:                            /* METAL */
         v->ratio += 1.41f;
         v->oct *= 0.5f;
@@ -386,7 +436,6 @@ static void ev_voice(const recipe_t *r, int i, float bite, float level)
         v->idx0 += 0.5f * (float)i;    /* a roll opens as it goes */
     v->idx0 *= 1.0f + 1.2f * bite;
     v->idx1 *= 1.0f + 1.2f * bite;
-    ev.fired++;
 }
 
 static void ev_start(const recipe_t *r, float bite, float level)   /* a recipe begins: its first note, its run */
@@ -505,9 +554,7 @@ static void key_throw(int k, int stepped)   /* key k's sound now (its cycle on; 
             if (take.e[i].pos == pos && take.e[i].r.snd == r.snd && take.e[i].r.note == r.note)
                 break;
         if (i == take.n) {
-            for (i = 0; i < EV_NVOICE; i++)   /* mono: a key's sound before it is cut */
-                if (ev.v[i].t >= 0.0f && ev.v[i].live == 1u && ev.v[i].ck == 0.0f)
-                    ev.v[i].ck = ev.v[i].t + 0.015f;
+            ev_cut(1);                 /* mono: a key's sound before it is cut */
             ev.live_next = 1;
             ev_start(&r, bite, 1.0f);
             i = take.n;
@@ -727,7 +774,7 @@ static void ev_chunk(uint32_t m, float dt)   /* the voices' next m samples, each
 {
     /* SPREAD: 0 all in the middle, 50 as each event has it, 100 three times as far (to the sides), the pan's law
      * from half to whole (hard left, hard right), and each crossing to the other side as it sounds */
-    float sp = (float)par[P_EV_SPREAD] / 50.0f, wide = sp <= 1.0f ? sp : 1.0f + 2.0f * (sp - 1.0f),
+    float sp = ev_sp, wide = sp <= 1.0f ? sp : 1.0f + 2.0f * (sp - 1.0f),
           law = 0.5f + 0.25f * (wide - 1.0f > 0.0f ? wide - 1.0f : 0.0f), cross = sp > 1.0f ? sp - 1.0f : 0.0f;
     uint32_t i;
     int k;

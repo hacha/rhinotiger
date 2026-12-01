@@ -160,6 +160,10 @@ int ps_section(void);
 void ps_shed(int on);                  /* lighter (the render near its time): the atmos one note, the events half their
                                         * voices, no FLANGE */
 int ps_shedding(void);
+/* the second core's calls (plat_cpu2_run, plat_cpu2_wait, plat_cpu2_on), once it runs (app_init): the atmos renders
+ * there a block ahead, the events a block behind (5.8 ms: the keys' throws too), and the lighter render keeps B
+ * (LINE 2, without its DRIVE's layer) while it runs. Not given (0, the tools): all on the one */
+void ps_cores(int (*run)(void (*fn)(uint32_t), uint32_t arg), int (*wait)(void), int (*on)(void));
 
 /* the bass's colour (its type: PS_NTYPE at most), chosen now (most drops choose another on their own) */
 #define PS_NCOLOUR PS_NTYPE

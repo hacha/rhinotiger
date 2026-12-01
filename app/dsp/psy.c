@@ -216,6 +216,9 @@ static volatile int auto_root;         /* and the root it takes as a drop's bar 
 static volatile uint32_t stage;
 static int world, playing;
 
+typedef struct {
+    float e, d, tau, tn;               /* exp(-t / tau) now; a sample's step; the tau it was made for; the t next */
+} dec_t;
 static struct {
     float tick_len, next;              /* samples a tick, and samples to the next */
     uint32_t tick;                     /* ticks since PLAY */
@@ -229,12 +232,18 @@ static struct {
     float drift;                       /* the slow movement: 0..1 over 16 bars */
     /* the percussion: each a hit's age (s, < 0 silent) and level */
     float h_t, h_v, o_t, o_v, c_t, c_v, r_t, r_v;
+    /* their decays, each a level multiplied down sample by sample (its step taken as it strikes: no exp a sample) */
+    float h_e, h_d, o_e, o_d, r_e, r_d, x_e, x_d;
+    float c_e, c_d, c_bd, c_u;         /* the clap's: now, the tail's step, a burst's step, the burst's age last */
+    uint8_t c_tail;                    /* its tail begun */
     float h_hp1, h_hp2, h_x1, h_x2;    /* the hats' two one-pole high-passes (shared by closed and open) */
     float c_low, c_band;               /* the clap's band-pass (state variable) */
     float r_ph[3];                     /* the ride's partials */
     const float *k_ty;                 /* the kick's type, taken as it strikes (KICK_TYPE) */
     float k_mph;                       /* KNOCK's modulator */
     uint32_t k_nz;                     /* CRACK's noise: its own dice */
+    dec_t k_dfall, k_dbody, k_dfm, k_dnz;   /* the kick's decays (dec: its pitch's fall, its body, KNOCK's, CRACK's) */
+    dec_t b_didx, b_dblip;             /* the bass's: its index closing, SNAP's */
     float k_nb, k_nl;                  /* (rounded, and its last sample: the lows taken off) */
     float k_dr, k_cmp;                 /* its drive (the type's, DRIVE's), and the level keeping its peak */
     float h_k, o_k, c_k, r_k;          /* each one's decay, of the world's: its type's, taken as it strikes */
@@ -291,7 +300,8 @@ static struct {
     float a_m[7];                      /* the atmos's type, moving to it: AM_* */
     float a_pg;                        /* PULSE's gate, following its pattern (~4 ms) */
     float a_genv, a_gtar;              /* GRAIN: the chord's gate now, the grain's level */
-    uint32_t a_gn, a_rng;              /* samples to the next grain, its own dice (the music's stay as they were) */
+    uint32_t a_gn, a_rng, a_nz;        /* samples to the next grain, its own dice (the music's stay as they were); the
+                                        * air's own noise */
     float a_vg[3];                     /* the chord's notes' gains (lighter: the upper two fade, and back) */
     float a_lfo, a_lp[2];              /* the slow wander; the chord's low-pass */
     float a_low, a_band;               /* the air's band-pass */
@@ -299,6 +309,8 @@ static struct {
 static volatile uint32_t cue_n, drop_n, build_n;   /* the UI's cues (a break, the drop, a build), counted: the render
                                                     * acts on a change */
 static volatile uint8_t shed;          /* lighter: the render near its time (APP_OVERLOAD) */
+static uint32_t atm_rd, atm_have;      /* the atmos's buffer this block reads; the samples ready in it (atmos_job) */
+static void c2_init(void);
 static volatile int key_oct;           /* the keys' events: octaves up or down */
 static volatile uint8_t line_new;      /* the line drawn anew at the next bar */
 static volatile uint32_t kit_fwd, kit_back;   /* MAIN's ALGORITHM, its turns each way, counted: the render acts on
@@ -316,7 +328,7 @@ static struct {
 static struct {
     float kick_f0;                     /* the kick's resting pitch, Hz */
     float kick_bright;                 /* the world's punch */
-    float clap_f, z_f, air_f;
+    float clap_f, z_f;
     float lp_f;                        /* SINK's low-pass */
     float k_drive;                     /* DRIVE: the kick's, of its type's */          /* the clap's, the riser's and the atmos's air's band-passes */
     float a_inc[3];                    /* the atmos's notes, turns a sample */
@@ -409,6 +421,43 @@ static hp2_t echo_hp;                  /* the echo's input */
 static const uint16_t AP_LEN[AP_N] = {142, 379, 607, 163, 401, 641};
 static float ap_buf[142 + 379 + 607 + 163 + 401 + 641];
 static uint16_t ap_pos[AP_N];
+/* tanh from a table (linearly between its points: within 3e-5), and decays taken a sample at a time: the render's
+ * per-sample sums without exp or tanh worked out each time */
+#define TANH_N 1024u
+#define TANH_X 8.0f                    /* (past it: +-1, within 3e-7) */
+static float tanh_t[TANH_N + 1u];
+static void tanh_init(void)
+{
+    uint32_t i;
+    for (i = 0; i <= TANH_N; i++)
+        tanh_t[i] = fm_tanhf(-TANH_X + 2.0f * TANH_X * (float)i / (float)TANH_N);
+}
+static inline float tanh_l(float x)
+{
+    float u = (x + TANH_X) * ((float)TANH_N / (2.0f * TANH_X)), f;
+    uint32_t i;
+    if (!(u > 0.0f))                   /* (and not a number: the low end) */
+        return tanh_t[0];
+    if (u >= (float)TANH_N)
+        return tanh_t[TANH_N];
+    i = (uint32_t)u;
+    f = u - (float)i;
+    return tanh_t[i] + (tanh_t[i + 1u] - tanh_t[i]) * f;
+}
+/* exp(-t / tau), t one sample (dt) on from the last call's: the last times the step; a new t (a strike, a gap) or
+ * a new tau (a knob, the tempo) and it is worked out again */
+static inline float dec(dec_t *q, float t, float tau, float dt)
+{
+    if (t != q->tn || tau != q->tau) {
+        q->tau = tau;
+        q->e = fm_expf(-t / tau);
+        q->d = fm_expf(-dt / tau);
+    } else
+        q->e *= q->d;
+    q->tn = t + dt;
+    return q->e;
+}
+
 static float smear(int ch, float x)
 {
     int k;
@@ -979,6 +1028,8 @@ void ps_init(void)
 {
     int k;
     want_world = world = 2;            /* COLD SIGNAL */
+    grit_init();
+    tanh_init();
     morph_wait = 0;
     want_play = playing = 1;
     for (k = 0; k < P_NPARAMS; k++)
@@ -992,10 +1043,7 @@ void ps_init(void)
     s.gap_g = 1.0f;
     s.rng = 0x9E3779B9u;
     s.lim = 1.0f;
-    s.a_vg[0] = s.a_vg[1] = s.a_vg[2] = 1.0f;
-    for (k = 0; k < AM_N; k++)
-        s.a_m[k] = ATMOS_TYPE[0][k];
-    s.a_rng = 0x2545F491u;
+    c2_init();
     for (k = 0; k < EV_NVOICE; k++)
         ev.v[k].t = -1.0f;
     LNA.t = LNB.t = -1.0f;
@@ -1624,17 +1672,18 @@ static float kick(float dt)
         return 0.0f;
     }
     f0 = cf.kick_f0;                                /* tuned to the key */
-    f = f0 + f0 * (4.0f + 5.0f * punch) * ty[KT_SWEEP] * fm_expf(-t / ty[KT_FALL]);   /* the pitch falls: Punch, from how high */
+    f = f0 + f0 * (4.0f + 5.0f * punch) * ty[KT_SWEEP] * dec(&s.k_dfall, t, ty[KT_FALL], dt);   /* the pitch falls: Punch,
+                                                     * from how high */
     s.k_ph += f * dt;
     if (s.k_ph >= 1.0f)
         s.k_ph -= 1.0f;
-    env = fm_expf(-t / (s.k_len * ty[KT_BODY] * cf.k_body));   /* (DECAY: the body; its end stays the bass's) */
+    env = dec(&s.k_dbody, t, s.k_len * ty[KT_BODY] * cf.k_body, dt);   /* (DECAY: the body; its end stays the bass's) */
     env *= 1.0f - (cf.k_fade == 1.0f ? t / s.k_len : fm_powf(t / s.k_len, cf.k_fade));   /* to nothing by its end: the
                                                      * bass's place stays clear (DECAY over 50: later) */
     if (t < 0.0002f)                                /* its first 0.2 ms a slope, not a step (the click too) */
         env *= t / 0.0002f;
     if (ty[KT_FM] > 0.0f) {                         /* KNOCK: a modulator a little off the note, its depth falling fast */
-        float mo = fm_sin_turns(s.k_mph) * ty[KT_FM] * fm_expf(-t / 0.004f) * 0.159155f;
+        float mo = fm_sin_turns(s.k_mph) * ty[KT_FM] * dec(&s.k_dfm, t, 0.004f, dt) * 0.159155f;
         if ((s.k_mph += f * 1.53f * dt) >= 1.0f)
             s.k_mph -= 1.0f;
         x = fm_sin_turns(s.k_ph + mo) * env;
@@ -1647,12 +1696,12 @@ static float kick(float dt)
         s.k_nz = s.k_nz * 1664525u + 1013904223u;
         n = (float)(int32_t)s.k_nz * (1.0f / 2147483648.0f);
         s.k_nb += 0.45f * (n - s.k_nb);           /* (its very top rounded: ~4 kHz up, not a sample's steps) */
-        x += 0.6f * ty[KT_NOISE] * (0.6f + 0.4f * punch) * (s.k_nb - s.k_nl) * fm_expf(-t / 0.0022f) *
+        x += 0.6f * ty[KT_NOISE] * (0.6f + 0.4f * punch) * (s.k_nb - s.k_nl) * dec(&s.k_dnz, t, 0.0022f, dt) *
              (t < 0.0005f ? t / 0.0005f : 1.0f);
         s.k_nl = s.k_nb;
     }
     s.k_t = t + dt;
-    x = fm_tanhf(x * s.k_dr) * ty[KT_LEVEL] * s.k_cmp;
+    x = tanh_l(x * s.k_dr) * ty[KT_LEVEL] * s.k_cmp;
     return cf.k_cut > 0.0f ? x * fm_expf(-t * cf.k_cut) : x;   /* (DECAY under 50: cut short after the drive) */
 }
 
@@ -1680,7 +1729,7 @@ static float bass(const world_t *w, float dt)
         }
     }
     idx = w->index * bite * (1.0f - 0.5f * depth + depth * s.drift);   /* the slow movement opens and closes it */
-    idx = idx * fm_expf(-t * cf.b_idx_k * COLOUR[s.type[PART_BASS]][2] * (1.0f - 0.8f * cf.acid)) +
+    idx = idx * dec(&s.b_didx, t, 1.0f / (cf.b_idx_k * COLOUR[s.type[PART_BASS]][2] * (1.0f - 0.8f * cf.acid)), dt) +
           w->floor * bite * cf.b_floor;   /* (DECAY: how fast it closes; ACID: slower, staying open) */
     idx *= 1.0f + 2.5f * cf.acid;      /* (ACID: opening, screaming) */
     mo = fm_sin_turns(s.b_mph);
@@ -1688,7 +1737,7 @@ static float bass(const world_t *w, float dt)
     {
         float inc = s.b_inc, blip = COLOUR[s.type[PART_BASS]][3];
         if (blip > 0.0f && t < 0.015f)             /* SNAP: the pitch knocked up as it strikes */
-            inc *= fm_exp2f(blip * fm_expf(-t / 0.003f));
+            inc *= fm_exp2f(blip * dec(&s.b_dblip, t, 0.003f, dt));
         s.b_cph += inc;
         if (s.b_cph >= 1.0f)
             s.b_cph -= 1.0f;
@@ -1698,7 +1747,7 @@ static float bass(const world_t *w, float dt)
         s.b_mph -= 1.0f;
     if (s.b_t >= 0.0f)
         s.b_t = t + dt;
-    x = fm_tanhf(x * w->drive * (0.5f + (float)par[P_BASS_DRIVE] / 100.0f) * (1.0f + 1.5f * cf.acid));
+    x = tanh_l(x * w->drive * (0.5f + (float)par[P_BASS_DRIVE] / 100.0f) * (1.0f + 1.5f * cf.acid));
     s.lp += (x - s.lp) * (cf.b_lp + (1.0f - cf.b_lp) * cf.acid);   /* (Dark: darker; ACID: opening) */
     return s.lp;
 }
@@ -1709,7 +1758,7 @@ static float soft(float x)             /* as it is below 0.7, then rounding off 
     float a = fm_fabsf(x), y;
     if (a <= 0.7f)
         return x;
-    y = 0.7f + 0.3f * fm_tanhf((a - 0.7f) / 0.3f);
+    y = 0.7f + 0.3f * tanh_l((a - 0.7f) * (1.0f / 0.3f));
     return x < 0.0f ? -y : y;
 }
 
@@ -1758,21 +1807,33 @@ static void perc(const world_t *w, float dt, float *l, float *r)
     if (s.h_t == 0.0f) {               /* (each takes its type's decay as it strikes) */
         s.h_k = pt[PT_HAT];
         s.h_a = fm_maxf(pt[PT_ATTACK], 0.0001f);
+        s.h_e = 1.0f;
+        s.h_d = fm_expf(-dt * 1000.0f / (w->hat_ms * s.h_k));
     }
     if (s.o_t == 0.0f) {
         s.o_k = pt[PT_OPEN] * cf.o_len;  /* (OPEN: longer or shorter) */
         s.o_a = fm_maxf(pt[PT_ATTACK], 0.0001f);
+        s.o_e = 1.0f;
+        s.o_d = fm_expf(-dt * 1000.0f / (w->open_ms * s.o_k));
     }
     if (s.p_bc++ % 40u == 0u)          /* SEED's grain: each ~0.9 ms a seed or nearly none, by the noise's size (the
                                         * music's dice as they are), */
         s.p_bt = fm_fabsf(n) > 0.55f ? 1.7f : 0.2f;
     s.p_bead += (s.p_bt - s.p_bead) * 0.03f;   /* reached in ~0.8 ms */
-    if (s.c_t == 0.0f)
+    if (s.c_t == 0.0f) {
         s.c_k = pt[PT_CLAP];
-    if (s.r_t == 0.0f)
+        s.c_tail = 0;
+        s.c_u = 1.0f;                  /* (its first burst begins) */
+        s.c_bd = fm_expf(-dt / 0.0025f);
+    }
+    if (s.r_t == 0.0f) {
         s.r_k = pt[PT_RIDE];
+        s.r_e = 1.0f;
+        s.r_d = fm_expf(-dt / (0.16f * s.r_k));
+    }
     if (s.h_t >= 0.0f) {
-        x = hp * s.h_v * fm_expf(-s.h_t * 1000.0f / (w->hat_ms * s.h_k)) * 0.20f * (s.h_t < s.h_a ? s.h_t / s.h_a : 1.0f);
+        x = hp * s.h_v * s.h_e * 0.20f * (s.h_t < s.h_a ? s.h_t / s.h_a : 1.0f);
+        s.h_e *= s.h_d;
         if (s.h_a > 0.001f)            /* (SEED: swelling slower at first, grainy) */
             x *= (s.h_t < s.h_a ? s.h_t / s.h_a : 1.0f) * s.p_bead;
         *l += 0.8f * x;
@@ -1781,7 +1842,8 @@ static void perc(const world_t *w, float dt, float *l, float *r)
             s.h_t = -1.0f;
     }
     if (s.o_t >= 0.0f) {
-        x = hp * s.o_v * fm_expf(-s.o_t * 1000.0f / (w->open_ms * s.o_k)) * 0.22f * (s.o_t < s.o_a ? s.o_t / s.o_a : 1.0f);
+        x = hp * s.o_v * s.o_e * 0.22f * (s.o_t < s.o_a ? s.o_t / s.o_a : 1.0f);
+        s.o_e *= s.o_d;
         if (s.o_a > 0.001f)
             x *= (s.o_t < s.o_a ? s.o_t / s.o_a : 1.0f) * s.p_bead;
         *l += 1.05f * x;
@@ -1797,11 +1859,22 @@ static void perc(const world_t *w, float dt, float *l, float *r)
         s.c_band += f * hi;
         s.c_low += f * s.c_band;
         if (t < 0.024f) {
-            float u = t - 0.008f * fm_floorf(t / 0.008f);
-            env = fm_expf(-u / 0.0025f) * (u < 0.0001f ? u / 0.0001f : 1.0f);   /* (each burst from a slope) */
+            float u = t - 0.008f * fm_floorf(t * 125.0f);
+            if (u < s.c_u)             /* a burst begins: its decay from its start */
+                s.c_e = fm_expf(-u / 0.0025f);
+            else
+                s.c_e *= s.c_bd;
+            s.c_u = u;
+            env = s.c_e * (u < 0.0001f ? u / 0.0001f : 1.0f);   /* (each burst from a slope) */
         } else {
             float u = t - 0.024f;      /* (from a slope as the bursts are: no step out of the third) */
-            env = 0.8f * fm_expf(-u / (0.045f * s.c_k)) * (u < 0.0001f ? u / 0.0001f : 1.0f);
+            if (!s.c_tail) {
+                s.c_tail = 1;
+                s.c_e = 0.8f * fm_expf(-u / (0.045f * s.c_k));
+                s.c_d = fm_expf(-dt / (0.045f * s.c_k));
+            } else
+                s.c_e *= s.c_d;
+            env = s.c_e * (u < 0.0001f ? u / 0.0001f : 1.0f);
         }
         x = s.c_band * env * s.c_v * 1.4f * (t < 0.0001f ? t / 0.0001f : 1.0f);   /* (its first 0.1 ms a slope) */
         *l += x;
@@ -1812,7 +1885,7 @@ static void perc(const world_t *w, float dt, float *l, float *r)
     /* the ride: three inharmonic partials and a little of the hats' noise */
     if (s.r_t >= 0.0f) {
         static const float RH[3] = {3120.0f, 4617.0f, 7394.0f};
-        float mo = 0.0f, env = fm_expf(-s.r_t / (0.16f * s.r_k));
+        float mo = 0.0f, env = s.r_e;
         int i;
         for (i = 0; i < 3; i++) {
             s.r_ph[i] += RH[i] * dt;
@@ -1821,6 +1894,7 @@ static void perc(const world_t *w, float dt, float *l, float *r)
             mo += fm_sin_turns(s.r_ph[i]);
         }
         x = (0.35f * mo + 0.6f * hp) * env * s.r_v * 0.05f;
+        s.r_e *= s.r_d;
         *l += 1.15f * x;
         *r += 0.75f * x;
         if ((s.r_t += dt) > 0.9f)
@@ -1828,7 +1902,12 @@ static void perc(const world_t *w, float dt, float *l, float *r)
     }
     /* the drop's crash: the hats' noise, long */
     if (s.x_t >= 0.0f) {
-        x = hp * fm_expf(-s.x_t / 0.6f) * 0.30f;
+        if (s.x_t == 0.0f) {
+            s.x_e = 1.0f;
+            s.x_d = fm_expf(-dt / 0.6f);
+        }
+        x = hp * s.x_e * 0.30f;
+        s.x_e *= s.x_d;
         *l += 0.9f * x;
         *r += 1.1f * x;
         if ((s.x_t += dt) > 3.0f)
@@ -1862,83 +1941,304 @@ static float riser(float n, float *l, float *r)
     return x;
 }
 
-/* the atmos, a sample: l and r added to; returns what goes to the echo (Wash) */
-static float atmos(const world_t *w, float n, float *l, float *r)
+/* the second core (fm1.toml cpu2): the atmos a block ahead, and the events a block behind. The block is cut at its
+ * ticks; for each piece, from one tick to the next (the first from the block's start), one job: the events' samples
+ * of that piece of this block (what the first core's steps and keys began or cut before it: ev_q, done at the
+ * piece's start), heard in the next block (5.8 ms late), and the atmos's of that piece of the next block (atj: what
+ * it needs, written down as the block begins, the ticks to come counted ahead). The first core hands a piece over as
+ * its tick has passed, renders on, and waits for it as the next tick comes (or the block ends): one job at a time,
+ * none outstanding as a block begins. The jobs alone touch the events' voices and their high-passes and the atmos's
+ * state (s.a_*). Without the second core (off, given up, the host's tools) each job runs on the first in its turn:
+ * the same sound */
+#define ATM_N 256u                     /* a block's samples at most (APP_BLOCK) */
+typedef struct {
+    float target;                      /* its level's target (the section's, LEVEL, AUTO PLAY's ride; resting: 0) */
+    float colour, depth, air, wash;    /* COLOUR (the build's opening in it), DEPTH, AIR, WASH */
+    float rate, more, inc[3];          /* MOTION's (cf.a_rate, cf.a_more), the chord's notes (cf.a_inc) */
+    float next, tick_len;              /* the ticks (PULSE): the next's in samples, their length (the jobs count on) */
+    float f;                           /* the air's band (as the block begins) */
+    uint32_t tick;                     /* the tick sounding */
+    int type, shed, playing;
+} atm_job_t;
+static atm_job_t atj;
+typedef struct {
+    uint32_t a, b;                     /* the piece: samples a..b of the block */
+    uint32_t nq;                       /* the events begun or cut at a (q) */
+    ev_cmd_t q[EV_QN];
+} c2_job_t;
+static c2_job_t c2j;                   /* the piece handed over (written only with none outstanding) */
+static float atm_buf[2][3][ATM_N];     /* the atmos's l, r and echo: [atm_rd] this block's, the other the next's
+                                        * being made */
+static PLAT_POOL float ev_buf[2][2][ATM_N];    /* the events' l and r (their echo's: the mean): [atm_rd] the last
+                                                * block's (heard now), the other this block's being made */
+static uint8_t c2_out;                 /* a job on the second core, not yet waited for */
+static int (*core2_run)(void (*fn)(uint32_t), uint32_t arg);   /* the second core's (ps_cores); 0: one core */
+static int (*core2_wait)(void);
+static int (*core2_on)(void);
+
+void ps_cores(int (*run)(void (*fn)(uint32_t), uint32_t arg), int (*wait)(void), int (*on)(void))
 {
-    float lvl = (float)par[P_ATMOS_LEVEL] / 70.0f, target = playing ? (s.sec == SEC_MAIN ? w->atmos : 1.0f) * lvl * fx.auto_atm : 0.0f; /* (resting: it fades away) */
-    float colour = (float)par[P_ATMOS_COLOUR] / 100.0f, air = (float)par[P_ATMOS_AIR] / 100.0f, wob, al = 0.0f, ar = 0.0f, k, x;
-    int i;
-    s.a_lvl += (target - s.a_lvl) * (target > s.a_lvl ? 1.0f / (2.5f * PS_SR) : 1.0f / (1.5f * PS_SR));
-    if (s.a_lvl < 0.0005f)
-        return 0.0f;
-    colour += 0.4f * build_progress(); /* it opens as the build rises */
-    if ((s.a_lfo += cf.a_rate) >= 1.0f)   /* MOTION: how fast it sways (50: 0.05 Hz) */
-        s.a_lfo -= 1.0f;
-    wob = fm_sin_turns(s.a_lfo) * (float)par[P_ATMOS_DEPTH] / 50.0f * (1.0f + 0.6f * cf.a_more);   /* DEPTH: how far (0..2,
-                                                     * 50: 1; MOTION past 50: more) */
-    {   /* the type: each of its values moving to the type's over ~45 ms (a held chord: no step) */
-        const float *tt = ATMOS_TYPE[s.type[PART_ATMOS]];
-        for (i = 0; i < AM_N; i++)
-            s.a_m[i] += (tt[i] - s.a_m[i]) * 0.0005f;
+    core2_run = run;
+    core2_wait = wait;
+    core2_on = on;
+}
+static int lb_two(void) { return core2_on && core2_on(); }
+
+static void atm_reset(void)            /* the atmos from nothing (ps_init; a block made wrong: c2_check) */
+{
+    int k;
+    s.a_lvl = s.a_lfo = s.a_pg = s.a_genv = s.a_gtar = s.a_low = s.a_band = 0.0f;
+    s.a_lp[0] = s.a_lp[1] = 0.0f;
+    for (k = 0; k < 3; k++) {
+        s.a_ph[k][0] = s.a_ph[k][1] = s.a_mph[k] = 0.0f;
+        s.a_vg[k] = 1.0f;
     }
-    for (i = 0; i < 3; i++) {          /* the chord: each note a little apart left and right, its modulator shared
-                                        * (lighter: its root alone, the others fading over ~20 ms, their phases on) */
-        float inc = cf.a_inc[i], idx = (0.15f + 1.2f * colour) * (0.75f + 0.25f * wob) * s.a_m[AM_IDX], mo,
-              g = (s.a_vg[i] += ((i && shed ? 0.0f : 1.0f) - s.a_vg[i]) * 0.0012f);
-        if (g > 0.0005f) {
-            mo = fm_sin_turns(s.a_mph[i]) * idx * 0.159155f;
-            al += fm_sin_turns(s.a_ph[i][0] + mo) * g;
-            ar += fm_sin_turns(s.a_ph[i][1] + mo) * g;
+    for (k = 0; k < AM_N; k++)
+        s.a_m[k] = ATMOS_TYPE[s.type[PART_ATMOS]][k];
+    s.a_gn = 0u;
+    s.a_rng = 0x2545F491u;
+    s.a_nz = 0x6C8E9CF5u;
+}
+static void ev_reset(void)             /* the events silent, from nothing (a block made wrong) */
+{
+    static const evoice_t Z;
+    int k;
+    for (k = 0; k < EV_NVOICE; k++) {
+        ev.v[k] = Z;
+        ev.v[k].t = -1.0f;
+    }
+    for (k = 0; k < 2; k++)
+        ev_hp[k][0] = ev_hp[k][1] = ev_hx[k][0] = ev_hx[k][1] = 0.0f, ev_hp2[k] = (hp2_t){0};
+}
+
+/* the atmos's samples a..b into atm_buf[which] */
+static void atmos_range(uint32_t which, uint32_t a, uint32_t b)
+{
+    atm_job_t *j = &atj;
+    const float *tt;
+    float *bl = atm_buf[which][0], *br = atm_buf[which][1], *bw = atm_buf[which][2];
+    float colour = j->colour, air = j->air, nx = j->next, f;
+    uint32_t i, tick = j->tick;
+    int k;
+    if ((unsigned)j->type >= PS_NTYPE) /* (a misread on the second core kept inside the table) */
+        j->type = 0;
+    tt = ATMOS_TYPE[j->type];
+    if (a == 0u) {                     /* as the block begins: what decays reaches nothing; the air's band, its centre
+                                        * wandering with the sway and opening with COLOUR */
+        s.a_lvl = fm_flush(s.a_lvl), s.a_lp[0] = fm_flush(s.a_lp[0]), s.a_lp[1] = fm_flush(s.a_lp[1]);
+        s.a_low = fm_flush(s.a_low), s.a_band = fm_flush(s.a_band);
+        j->f = 2.0f * fm_sinf(3.14159265f * (1200.0f + 900.0f * fm_sin_turns(s.a_lfo) + 1500.0f * colour) / PS_SR);
+    }
+    f = j->f;
+    for (i = a; i < b; i++) {
+        float wob, al = 0.0f, ar = 0.0f, kk, x, n;
+        if (j->playing) {              /* the ticks as the render counts them (PULSE's pattern) */
+            if (nx <= 0.0f) {
+                tick++;
+                nx += j->tick_len;
+            }
+            nx -= 1.0f;
         }
-        if ((s.a_mph[i] += s.a_m[AM_RATIO] * inc) >= 1.0f)
-            s.a_mph[i] -= 1.0f;
-        if ((s.a_ph[i][0] += inc * (1.0f - s.a_m[AM_DET] * (float)(i + 1))) >= 1.0f)
-            s.a_ph[i][0] -= 1.0f;
-        if ((s.a_ph[i][1] += inc * (1.0f + s.a_m[AM_DET] * (float)(i + 1))) >= 1.0f)
-            s.a_ph[i][1] -= 1.0f;
-    }
-    k = fm_minf(fm_clampf(0.03f + 0.35f * colour, 0.02f, 0.6f) * s.a_m[AM_LP] *
-                (cf.a_more > 0.0f ? fm_exp2f(0.6f * cf.a_more * wob) : 1.0f), 0.9f);   /* (MOTION past 50: opening and
-                                                                                        * closing with the sway) */
-    s.a_lp[0] += (al - s.a_lp[0]) * k;
-    s.a_lp[1] += (ar - s.a_lp[1]) * k;
-    {   /* the air: a band of noise, wandering, swaying left and right */
-        float f = cf.air_f;
+        s.a_lvl += (j->target - s.a_lvl) * (j->target > s.a_lvl ? 1.0f / (2.5f * PS_SR) : 1.0f / (1.5f * PS_SR));
+        if (s.a_lvl < 0.0005f) {
+            bl[i] = br[i] = bw[i] = 0.0f;
+            continue;
+        }
+        s.a_nz ^= s.a_nz << 13;        /* its own noise (the music's dice stay as they were) */
+        s.a_nz ^= s.a_nz >> 17;
+        s.a_nz ^= s.a_nz << 5;
+        n = (float)(int32_t)s.a_nz * (1.0f / 2147483648.0f);
+        if ((s.a_lfo += j->rate) >= 1.0f)   /* MOTION: how fast it sways (50: 0.05 Hz) */
+            s.a_lfo -= 1.0f;
+        wob = fm_sin_turns(s.a_lfo) * j->depth * (1.0f + 0.6f * j->more);   /* DEPTH: how far (0..2, 50: 1; MOTION past
+                                                                             * 50: more) */
+        for (k = 0; k < AM_N; k++)     /* the type: each of its values moving to the type's over ~45 ms (a held
+                                        * chord: no step) */
+            s.a_m[k] += (tt[k] - s.a_m[k]) * 0.0005f;
+        for (k = 0; k < 3; k++) {      /* the chord: each note a little apart left and right, its modulator shared
+                                        * (lighter: its root alone, the others fading over ~20 ms, their phases on) */
+            float inc = j->inc[k], idx = (0.15f + 1.2f * colour) * (0.75f + 0.25f * wob) * s.a_m[AM_IDX], mo,
+                  g = (s.a_vg[k] += ((k && j->shed ? 0.0f : 1.0f) - s.a_vg[k]) * 0.0012f);
+            if (g > 0.0005f) {
+                mo = fm_sin_turns(s.a_mph[k]) * idx * 0.159155f;
+                al += fm_sin_turns(s.a_ph[k][0] + mo) * g;
+                ar += fm_sin_turns(s.a_ph[k][1] + mo) * g;
+            }
+            if ((s.a_mph[k] += s.a_m[AM_RATIO] * inc) >= 1.0f)
+                s.a_mph[k] -= 1.0f;
+            if ((s.a_ph[k][0] += inc * (1.0f - s.a_m[AM_DET] * (float)(k + 1))) >= 1.0f)
+                s.a_ph[k][0] -= 1.0f;
+            if ((s.a_ph[k][1] += inc * (1.0f + s.a_m[AM_DET] * (float)(k + 1))) >= 1.0f)
+                s.a_ph[k][1] -= 1.0f;
+        }
+        kk = fm_minf(fm_clampf(0.03f + 0.35f * colour, 0.02f, 0.6f) * s.a_m[AM_LP] *
+                     (j->more > 0.0f ? fm_exp2f(0.6f * j->more * wob) : 1.0f), 0.9f);   /* (MOTION past 50: opening and
+                                                                                         * closing with the sway) */
+        s.a_lp[0] += (al - s.a_lp[0]) * kk;
+        s.a_lp[1] += (ar - s.a_lp[1]) * kk;
+        /* the air: a band of noise, wandering, swaying left and right */
         s.a_band += f * (n - s.a_low - 0.7f * s.a_band);
         s.a_low += f * s.a_band;
         x = s.a_band * air * 0.5f * s.a_m[AM_AIR];
-    }
-    {   /* GRAIN: the chord in grains, 15..60 ms each, each at its own level (often none), their edges ~2 ms */
-        float g = s.a_m[AM_GRAIN], gate;
-        if (g > 0.0005f) {
-            if (s.a_gn == 0u) {
-                s.a_rng = s.a_rng * 1664525u + 1013904223u;
-                s.a_gn = 660u + (s.a_rng >> 8) % 2000u;
-                s.a_gtar = (s.a_rng >> 24) < 90u ? 0.0f : (float)((s.a_rng >> 16) & 255u) / 170.0f;   /* (to 1.5: the gaps' level back) */
+        {   /* GRAIN: the chord in grains, 15..60 ms each, each at its own level (often none), their edges ~2 ms */
+            float g = s.a_m[AM_GRAIN], gate;
+            if (g > 0.0005f) {
+                if (s.a_gn == 0u) {
+                    s.a_rng = s.a_rng * 1664525u + 1013904223u;
+                    s.a_gn = 660u + (s.a_rng >> 8) % 2000u;
+                    s.a_gtar = (s.a_rng >> 24) < 90u ? 0.0f : (float)((s.a_rng >> 16) & 255u) / 170.0f;   /* (to 1.5:
+                                                                                     * the gaps' level back) */
+                }
+                s.a_gn--;
+                s.a_genv += (s.a_gtar - s.a_genv) * 0.01f;
             }
-            s.a_gn--;
-            s.a_genv += (s.a_gtar - s.a_genv) * 0.01f;
+            gate = 1.0f - g + g * s.a_genv;
+            if (s.a_m[AM_PULSE] > 0.0005f) {   /* PULSE: on the sixteenths of 1101 1010 1101 1011, each its first 60% */
+                uint32_t q = tick % TPBAR, st = q * 16u / TPBAR, in = q * 16u % TPBAR;
+                float on = (0xDADBu >> (15u - st) & 1u) && in < TPBAR * 6u / 10u ? 1.0f : 0.0f;
+                s.a_pg += (on - s.a_pg) * 0.006f;
+                gate *= 1.0f - s.a_m[AM_PULSE] + s.a_m[AM_PULSE] * 1.7f * s.a_pg;   /* (the gaps' level back) */
+            }
+            al = s.a_lp[0] * 0.10f * gate + x * (0.6f + fm_clampf(0.35f * wob, -0.6f, 0.6f));
+            ar = s.a_lp[1] * 0.10f * gate + x * (0.6f - fm_clampf(0.35f * wob, -0.6f, 0.6f));
         }
-        gate = 1.0f - g + g * s.a_genv;
-        if (s.a_m[AM_PULSE] > 0.0005f) {   /* PULSE: on the sixteenths of 1101 1010 1101 1011, each its first 60% */
-            uint32_t q = s.tick % TPBAR, st = q * 16u / TPBAR, in = q * 16u % TPBAR;
-            float on = (0xDADBu >> (15u - st) & 1u) && in < TPBAR * 6u / 10u ? 1.0f : 0.0f;
-            s.a_pg += (on - s.a_pg) * 0.006f;
-            gate *= 1.0f - s.a_m[AM_PULSE] + s.a_m[AM_PULSE] * 1.7f * s.a_pg;   /* (the gaps' level back) */
-        }
-        al = s.a_lp[0] * 0.10f * gate + x * (0.6f + fm_clampf(0.35f * wob, -0.6f, 0.6f));
-        ar = s.a_lp[1] * 0.10f * gate + x * (0.6f - fm_clampf(0.35f * wob, -0.6f, 0.6f));
+        bl[i] = al * s.a_lvl;
+        br[i] = ar * s.a_lvl;
+        bw[i] = (al + ar) * s.a_lvl * j->wash;
     }
-    *l += al * s.a_lvl;
-    *r += ar * s.a_lvl;
-    return (al + ar) * s.a_lvl * (float)par[P_ATMOS_WASH] / 100.0f;
+    j->tick = tick;                    /* (the next piece counts on from here) */
+    j->next = nx;
+}
+
+/* the events' samples a..b into ev_buf[which] (the voices together, EV_CHUNK at a time) */
+static void ev_range(uint32_t which, uint32_t a, uint32_t b)
+{
+    float *bl = ev_buf[which][0], *br = ev_buf[which][1];
+    const float dt = 1.0f / PS_SR;
+    uint32_t i, k, m;
+    for (i = a; i < b; i += m) {
+        m = b - i < EV_CHUNK ? b - i : EV_CHUNK;
+        ev_chunk(m, dt);
+        for (k = 0; k < m; k++) {
+            float l = 0.0f, r = 0.0f;
+            (void)ev_render(k, &l, &r);
+            bl[i + k] = l;
+            br[i + k] = r;
+        }
+    }
+}
+
+static void core2_job(uint32_t which)  /* a piece (c2j): the events begun or cut, their samples; the atmos's */
+{
+    uint32_t a = c2j.a, b = c2j.b, nq = c2j.nq, k;   /* (read once: and kept in bounds, a misread on the second core
+                                                      * never reaching past its buffers) */
+    which &= 1u;
+    if (b > ATM_N)
+        b = ATM_N;
+    if (a > b)
+        a = b;
+    if (nq > EV_QN)
+        nq = EV_QN;
+    for (k = 0; k < nq; k++) {         /* (in the order they came) */
+        const ev_cmd_t *c = &c2j.q[k];
+        if (c->kind == EVC_CUT)
+            ev_cut_go(c->live);
+        else if (c->kind == EVC_START && c->type < 6u && c->r.type < EV_NTYPE)
+            ev_voice_go(c);
+    }
+    ev_range(which, a, b);
+    atmos_range(which, a, b);
+}
+
+static uint32_t c2_which;              /* (the buffers the job handed over writes) */
+static void c2_wait(void)              /* the job handed over, done (dropped by a second core given up: here) */
+{
+    if (c2_out) {
+        c2_out = 0;
+        if (core2_wait() != 0)
+            core2_job(c2_which);
+    }
+}
+static void c2_go(uint32_t a, uint32_t b)   /* the piece a..b handed over, with B's note this tick chose */
+{
+    c2_wait();
+    c2j.a = a;
+    c2j.b = b;
+    for (c2j.nq = 0; c2j.nq < ev_qn; c2j.nq++)
+        c2j.q[c2j.nq] = ev_q[c2j.nq];
+    ev_qn = 0;
+    c2_which = atm_rd ^ 1u;
+    c2_out = (uint8_t)(core2_run && core2_run(core2_job, c2_which));
+    if (!c2_out)                       /* one core: here, now */
+        core2_job(c2_which);
+}
+
+/* what the next block's atmos needs, written down (from tick and next on) */
+static void atm_snap(const world_t *w, uint32_t tick, float next)
+{
+    float lvl = (float)par[P_ATMOS_LEVEL] / 70.0f;
+    int k;
+    atj.target = playing ? (s.sec == SEC_MAIN ? w->atmos : 1.0f) * lvl * fx.auto_atm : 0.0f;   /* (resting: it fades
+                                                                                                * away) */
+    atj.colour = (float)par[P_ATMOS_COLOUR] / 100.0f + 0.4f * build_progress();   /* it opens as the build rises */
+    atj.depth = (float)par[P_ATMOS_DEPTH] / 50.0f;
+    atj.air = (float)par[P_ATMOS_AIR] / 100.0f;
+    atj.wash = (float)par[P_ATMOS_WASH] / 100.0f;
+    atj.rate = cf.a_rate;
+    atj.more = cf.a_more;
+    for (k = 0; k < 3; k++)
+        atj.inc[k] = cf.a_inc[k];
+    atj.next = next;
+    atj.tick_len = s.tick_len;
+    atj.tick = tick;
+    atj.type = s.type[PART_ATMOS];
+    atj.shed = shed;
+    atj.playing = playing;
+}
+
+/* a block the jobs made, looked over: a value not a number or far out of bounds (the second core misreads on some
+ * FM-1s) and that part's block is silence, the part begun again */
+static int buf_bad(float (*b)[ATM_N], uint32_t nc, uint32_t n)
+{
+    uint32_t i, c;
+    for (c = 0; c < nc; c++)
+        for (i = 0; i < n; i++)
+            if (!(fm_fabsf(b[c][i]) <= 4.0f)) {
+                for (c = 0; c < nc; c++)
+                    for (i = 0; i < ATM_N; i++)
+                        b[c][i] = 0.0f;
+                return 1;
+            }
+    return 0;
+}
+static void c2_check(uint32_t which, uint32_t n)
+{
+    if (buf_bad(atm_buf[which], 3u, n))
+        atm_reset();
+    if (buf_bad(ev_buf[which], 2u, n))
+        ev_reset();
+}
+
+static void c2_init(void)              /* (ps_init) */
+{
+    uint32_t w, c, i;
+    for (w = 0; w < 2u; w++)
+        for (c = 0; c < 3u; c++)
+            for (i = 0; i < ATM_N; i++) {
+                atm_buf[w][c][i] = 0.0f;
+                if (c < 2u)
+                    ev_buf[w][c][i] = 0.0f;
+            }
+    atm_reset();
+    atm_rd = atm_have = 0u;
+    c2_out = 0;
+    ev_qn = 0;
 }
 
 static void flush_states(void)         /* as a block begins: what decays towards nothing reaches it (no denormals) */
 {
     s.lp = fm_flush(s.lp);
-    s.z_g = fm_flush(s.z_g), s.z_low = fm_flush(s.z_low), s.z_band = fm_flush(s.z_band);
-    s.a_lvl = fm_flush(s.a_lvl), s.a_lp[0] = fm_flush(s.a_lp[0]), s.a_lp[1] = fm_flush(s.a_lp[1]);
+    s.z_g = fm_flush(s.z_g), s.z_low = fm_flush(s.z_low), s.z_band = fm_flush(s.z_band);   /* (the atmos's: its job) */
     s.e_lp[0] = fm_flush(s.e_lp[0]), s.e_lp[1] = fm_flush(s.e_lp[1]);
     s.c_low = fm_flush(s.c_low), s.c_band = fm_flush(s.c_band), s.p_lp[0] = fm_flush(s.p_lp[0]), s.p_lp[1] = fm_flush(s.p_lp[1]);
     LNA.lp = fm_flush(LNA.lp), LNB.lp = fm_flush(LNB.lp), LNA.dlp = fm_flush(LNA.dlp), LNB.dlp = fm_flush(LNB.dlp);
@@ -1958,7 +2258,6 @@ static void line_drive(int v, float *wet, float *k, float *g)
 static void coefs(const world_t *w)    /* as a block begins: what changes slowly */
 {
     static const int8_t IV[2][3] = {{24, 31, 36}, {24, 30, 25}};   /* the atmos over the root: fifths; dark, a tritone and a second */
-    float colour = (float)par[P_ATMOS_COLOUR] / 100.0f + 0.4f * build_progress();
     int i;
     float bp = s.sec == SEC_BUILD ? build_progress() : 0.0f;
     cf.kick_f0 = note_hz(m.root + par[P_KICK_TUNE]) * (s.bk == PS_BUILD_KICK ? fm_exp2f(bp) : 1.0f);   /* (KICK: an
@@ -1970,7 +2269,6 @@ static void coefs(const world_t *w)    /* as a block begins: what changes slowly
     cf.z_f = 2.0f * fm_sinf(3.14159265f * 300.0f *   /* 300 Hz to 6.8 kHz (SINK: down) */
                             fm_exp2f(4.5f * (s.bk == PS_BUILD_SINK && s.sec == SEC_BUILD ? 1.0f - bp : bp)) / PS_SR);
     cf.lp_f = 2.0f * fm_sinf(3.14159265f * 6000.0f * fm_exp2f(-4.3f * bp) / PS_SR);   /* SINK: 6 kHz down to ~300 Hz */
-    cf.air_f = 2.0f * fm_sinf(3.14159265f * (1200.0f + 900.0f * fm_sin_turns(s.a_lfo) + 1500.0f * colour) / PS_SR);
     for (i = 0; i < 3; i++)
         cf.a_inc[i] = note_hz(m.root + s.lift + IV[m.dark > 0.3f][i]) / PS_SR;
     cf.acid = acid_build() ? bp : 0.0f;
@@ -2044,6 +2342,8 @@ static void tempo(const world_t *w)
 void ps_render(float *outl, float *outr, uint32_t n)
 {
     const world_t *w = &W[world];
+    const float *abl, *abr, *abw;      /* this block's atmos (made a block ago) */
+    const float *ebl, *ebr;            /* the events', the last block's (made then) */
     float dt = 1.0f / PS_SR;
     /* the levels: targets, the gains gliding to them sample by sample (a knob turned quickly does not zip) */
     float tg[NG] = {0.85f * (float)par[P_KICK_LEVEL] / 80.0f, 0.55f * (float)par[P_BASS_LEVEL] / 80.0f,
@@ -2053,11 +2353,15 @@ void ps_render(float *outl, float *outr, uint32_t n)
     float pk[NPART] = {0};             /* the parts' peaks this block (the meters) */
     float perc_send = 0.4f * (float)par[P_PERC_SEND] / 100.0f, line_send = (float)par[P_LINE_SEND] / 50.0f;
     float fb = (float)par[P_ECHO_FB] / 100.0f, tone = 0.12f + 0.46f * (float)par[P_ECHO_TONE] / 100.0f;
-    uint32_t i, ev_n = 0, ev_at = 0;   /* the events' samples made so far, the next one to take */
-    const uint32_t blk = n;            /* (n inside is a noise) */
+    uint32_t i;
     static float fx_send;              /* what the effects sent to the echo (the next frame takes it) */
     float hp_to, hp_g;                 /* FILTER's cutoff, the block's target (0: none); its share now */
     int lp_on;                         /* SINK's low-pass, the block's */
+    if (n > ATM_N) {                   /* (a longer block: in pieces of the atmos's buffers' length) */
+        ps_render(outl, outr, ATM_N);
+        ps_render(outl + ATM_N, outr + ATM_N, n - ATM_N);
+        return;
+    }
     if (want_play != playing || restart_n != restart_seen) {
         restart_seen = restart_n;
         playing = want_play;
@@ -2111,6 +2415,37 @@ void ps_render(float *outl, float *outr, uint32_t n)
     }
     if (!playing)                      /* stopped: the kit at once */
         kit_step();
+    {   /* the second core's pieces (core2_job): this block's atmos and the last block's B from their buffers; the
+         * first piece, to the first tick, handed over */
+        uint32_t tick = s.tick, t0 = n;
+        float nx = s.next;
+        if (atm_have != n) {           /* (the first block, or one of another length: this one's atmos here, now; B
+                                        * none) */
+            uint32_t c;
+            atm_snap(w, tick, nx);
+            atmos_range(atm_rd, 0u, n);
+            for (c = 0; c < 2u; c++)
+                for (i = 0; i < ATM_N; i++)
+                    ev_buf[atm_rd][c][i] = 0.0f;
+            c2_check(atm_rd, n);
+        }
+        if (playing)                   /* the ticks this block will count: its first, and where the next begins */
+            for (i = 0; i < n; i++) {
+                if (nx <= 0.0f) {
+                    if (t0 == n)
+                        t0 = i;
+                    tick++;
+                    nx += s.tick_len;
+                }
+                nx -= 1.0f;
+            }
+        atm_snap(w, tick, nx);
+        ev_sp = (float)par[P_EV_SPREAD] / 50.0f;
+        abl = atm_buf[atm_rd][0], abr = atm_buf[atm_rd][1], abw = atm_buf[atm_rd][2];
+        ebl = ev_buf[atm_rd][0], ebr = ev_buf[atm_rd][1];
+        if (t0 > 0u)
+            c2_go(0u, t0);
+    }
     for (i = 0; i < n; i++) {
         {
             int k;
@@ -2142,8 +2477,19 @@ void ps_render(float *outl, float *outr, uint32_t n)
                 s.tick++;
                 ps_ui.tick = s.tick;
                 s.next += s.tick_len;
-            }
-            s.next -= 1.0f;
+                s.next -= 1.0f;
+                {   /* the second core's next piece: from here to the next tick (or the block's end) */
+                    uint32_t e;
+                    float x = s.next;
+                    for (e = i + 1u; e < n; e++) {
+                        if (x <= 0.0f)
+                            break;
+                        x -= 1.0f;
+                    }
+                    c2_go(i, e);
+                }
+            } else
+                s.next -= 1.0f;
         }
         {
             float s_kick = kick(dt), s_bass = bass(w, dt), c, l = 0.0f, r = 0.0f, el = 0.0f, er = 0.0f, send, xl, xr;
@@ -2173,24 +2519,21 @@ void ps_render(float *outl, float *outr, uint32_t n)
                 s.p_lp[0] = s.p_lp[1] = 0.0f;
             l *= pg[PART_PERC];
             r *= pg[PART_PERC];
-            if (ev_at >= ev_n) {           /* the events, as far as the next tick (EV_CHUNK at most) */
-                float nx = s.next;
-                ev_n = 1;
-                while (ev_n < EV_CHUNK && ev_n < blk - i && (!playing || nx > 0.0f)) {
-                    nx -= 1.0f;
-                    ev_n++;
-                }
-                ev_chunk(ev_n, dt);
-                ev_at = 0;
-            }
-            send = ev_render(ev_at++, &el, &er) * ev_g * send_g * pg[PART_EVENTS] + perc_g * (l + r) * perc_send;
+            el = ebl[i];                   /* the events: a block late, from the second core */
+            er = ebr[i];
+            send = 0.5f * (el + er) * ev_g * send_g * pg[PART_EVENTS] + perc_g * (l + r) * perc_send;
             el *= pg[PART_EVENTS];
             er *= pg[PART_EVENTS];
             {   /* the line: softer in a break, and more of it into the echo */
                 float lg = line_g * pg[PART_LINE] * (s.sec == SEC_BREAK ? 0.6f : 1.0f);
                 send += ln_render(w, dt, &ll, &lr) * lg * (s.sec == SEC_MAIN ? 0.5f : 1.2f) * line_send;
-                if (LNB.t >= 0.0f)     /* B (LINE 2) */
-                    send += lb_render(dt, &ll, &lr) * lg * (s.sec == SEC_MAIN ? 0.5f : 1.2f) * line_send;
+                if (LNB.t >= 0.0f) {   /* B (LINE 2) */
+                    ln_par_t bp;
+                    bp.wet = cf.lb_wet, bp.k = cf.lb_k, bp.g = cf.lb_g;
+                    bp.dep = cf.lb_dep, bp.inc = cf.lb_inc, bp.am = cf.lb_am;
+                    send += lb_render(&bp, (float)par[P_LB_LEVEL] / 70.0f, dt, &ll, &lr) * lg *
+                            (s.sec == SEC_MAIN ? 0.5f : 1.2f) * line_send;
+                }
                 ll *= lg;
                 lr *= lg;
             }
@@ -2201,9 +2544,9 @@ void ps_render(float *outl, float *outr, uint32_t n)
                 pk[PART_PERC] = fm_maxf(pk[PART_PERC], perc_g * fm_maxf(fm_fabsf(l), fm_fabsf(r)));
                 pk[PART_EVENTS] = fm_maxf(pk[PART_EVENTS], ev_g * fm_maxf(fm_fabsf(el), fm_fabsf(er)));
                 pk[PART_LINE] = fm_maxf(pk[PART_LINE], fm_maxf(fm_fabsf(ll), fm_fabsf(lr)));
-                send += perc_g * riser(n, &l, &r) * 0.5f + atmos(w, n, &al, &ar) * a;
-                al *= a;
-                ar *= a;
+                send += perc_g * riser(n, &l, &r) * 0.5f + abw[i] * a;
+                al = abl[i] * a;
+                ar = abr[i] * a;
                 pk[PART_ATMOS] = fm_maxf(pk[PART_ATMOS], fm_maxf(fm_fabsf(al), fm_fabsf(ar)));
             }
             if (s.echo_d < 1.0f)
@@ -2335,4 +2678,8 @@ void ps_render(float *outl, float *outr, uint32_t n)
             ps_ui.meter[k] = (uint8_t)(held[k] >= 1.0f ? 255.0f : held[k] * 255.0f);
         }
     }
+    c2_wait();                         /* the last piece */
+    c2_check(atm_rd ^ 1u, n);
+    atm_rd ^= 1u;
+    atm_have = n;
 }

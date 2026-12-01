@@ -110,16 +110,13 @@ static void ag_throw(uint32_t snd, int semi, float bite, uint32_t i)   /* a whit
     static const uint8_t KEY[16] = {53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79};
     recipe_t r;
     int n = KEY[snd & 15u], d = ((m.root + s.lift - n) % 12 + 18) % 12 - 6;   /* (the root's nearest) */
-    uint32_t k;
     r.type = KEY_SOUND[snd & 15u].type;
     r.snd = (uint8_t)(1u + (snd & 15u));
     r.note = (int8_t)clampi(n + d + semi, 36, 104);
     r.run = RUN_ONE;
     r.var = (uint8_t)(snd * 37u + i * 11u);
     r.cyc = (uint8_t)(1u + i % 8u);
-    for (k = 0; k < EV_NVOICE; k++)
-        if (ev.v[k].t >= 0.0f && ev.v[k].live == 2u && ev.v[k].ck == 0.0f)
-            ev.v[k].ck = ev.v[k].t + 0.015f;
+    ev_cut(2);                         /* (its own before it) */
     ev.live_next = 2;
     ev_start(&r, bite, 0.85f);
     ag_thrown++;
