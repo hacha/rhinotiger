@@ -898,7 +898,7 @@ static int lane_roll(uint8_t out[24], uint32_t lo)
 
 static void lane_poly(uint8_t out[24])   /* POLY's kick: each sixteenth a dotted grid's stroke falls in */
 {
-    uint32_t len = build_len(), i, d;
+    uint32_t i, d;
     for (i = 0; i < 16u; i++) {
         uint32_t pb = s.sec_bar * 4u + i / 4u, st, grid = poly_grid(pb, &st);
         if (build_breath(i / 4u))
