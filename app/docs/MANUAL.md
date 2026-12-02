@@ -515,7 +515,7 @@ The line's second voice, B. The first voice, A, is the line of LINE and LINE SEQ
 rests, answers it or follows it. B reads A as it plays, so a turn of a knob on LINE SEQ changes both at once. The LINE
 lane on the screen shows B's notes where A rests, dimmer and thinner.
 
-- MODE (default OFF): how B shares the phrase with A.
+- MODE (default AUTO): how B shares the phrase with A.
 - LEVEL (default 70): how loud B is. At 70 it is as loud as A. The level, the send and the mute of LINE on MIX act on both voices together.
 - OCTAVE (default +0 OCT): -1 OCT, +0 OCT or +1 OCT: B one octave under A, at A's, or one octave over.
 - DENSITY (default 50): how many of B's notes sound. At 50 B follows every note of A that it answers. Under 50 it drops some. Over 50 it adds notes between them. In FILL it is how many of A's rests B fills.

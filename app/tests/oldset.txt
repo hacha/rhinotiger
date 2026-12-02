@@ -70,7 +70,7 @@ expect world 3
 expect param0 60
 expect auto_len 2
 expect perform 70
-expect param55 0
+expect param55 1   # (its default: AUTO)
 expect param56 70
 expect param57 0
 expect param58 50

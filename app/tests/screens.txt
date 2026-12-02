@@ -85,11 +85,9 @@ shot screen-line-seq.png
 tap LFO
 wait 40
 expect page 12
-turn K1 1
+expect param55 1   # (AUTO at first)
 wait 600
 shot screen-line-2.png
-turn K1 -1
-wait 30
 tap LFO
 wait 40
 expect page 13
