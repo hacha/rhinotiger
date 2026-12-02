@@ -33,7 +33,9 @@
  *  12 LINE SEQ (LFO again)   K1..K4 Density, Mutate, Range (how far the notes go up), Slide (how many); ALGORITHM
  *                            its style (AUTO: each phrase one; SPARSE: the phrase as it was; RIFF: a short cell over
  *                            and over, line.c). On a riff (RIFF, or AUTO's phrase of one) the knobs are its own:
- *                            K1..K4 Density, Mutate, Jump (how far its notes jump), Hold (now and then a note held)
+ *                            K1..K4 Density, Mutate, Jump (how far its notes jump), Hold (now and then a note held);
+ *                            on AUTO its own, whichever plays: K1..K4 Riff (how often the riff), Swap (how often a
+ *                            phrase turns to the other), Density and Mutate (both's, less or more)
  *  13 LINE 2 (LFO, a third)  the line's second voice, B: K1 Mode (how it shares the phrase: OFF, AUTO, FILL, ANSWER
  *                            1/2, ANSWER 1, ANSWER 2, ANSWER 4, CANON), K2 its Level, K3 its Octave (-1 one under A's,
  *                            +0 A's, +1 one over), K4 its Density;
@@ -77,14 +79,16 @@
 #include "logo.h"
 #include "face.h"
 
-#define SET_MAGIC 0x44544852u            /* "RHTD": the settings record (2: the atmos's four; 3: the line's, 8 worlds;
+#define SET_MAGIC 0x45544852u            /* "RHTE": the settings record (2: the atmos's four; 3: the line's, 8 worlds;
                                           * 4: PHASE's four, the breaks' switch gone into BREAKS; 5: MIX's TOP; 6: the
                                           * percussion's and the line's sends, TOP gone; 7: the sounds' new eight; 8:
                                           * BREAK's MORPH, the last; 9: AUTO's two, after the parameters: a 7's and an
                                           * 8's taken, what they lack at its default; A: PERFORM, the last: a 9's too;
                                           * B: LINE 2's four parameters, AUTO's three after them: an A's taken too;
                                           * C: the riff's four: a B's taken too; D: LINE 2 SOUND's four: a C's
-                                          * taken too) */
+                                          * taken too; E: LINE SEQ AUTO's four: a D's taken too) */
+#define SET_MAGICD 0x44544852u           /* "RHTD" */
+#define P_NPARAMS_D P_LA_RIFF            /* the parameters a D's record holds */
 #define SET_MAGICC 0x43544852u           /* "RHTC" */
 #define P_NPARAMS_C P_LB_TONE            /* the parameters a C's record holds */
 #define SET_MAGICB 0x42544852u           /* "RHTB" */
@@ -189,7 +193,7 @@ void app_init(void)
     ps_init();
     if (plat_cpu2_set(1) == 0)           /* the second core (only now, at power-on): the atmos renders there */
         ps_cores(plat_cpu2_run, plat_cpu2_wait, plat_cpu2_on);
-    {   /* (a C's: without LINE 2 SOUND's four; a B's: without the riff's four too, AUTO's three after its parameters; an A's: without LINE 2's four too; a 9's: without PERFORM too; an 8's:
+    {   /* (a D's: without LINE SEQ AUTO's four; a C's: without LINE 2 SOUND's four too; a B's: without the riff's four too, AUTO's three after its parameters; an A's: without LINE 2's four too; a 9's: without PERFORM too; an 8's:
          * without AUTO's two too; a 7's: without MORPH too, the last parameter) */
         int n = plat_store_load(OBJ_SETTINGS, &set, sizeof set);
         uint32_t end8 = (uint32_t)((char *)&set.par[P_NPARAMS_A] - (char *)&set), end7 = end8 - (uint32_t)sizeof set.par[0];
@@ -198,17 +202,19 @@ void app_init(void)
             old9 = n == (int)((end8 + 2u + 3u) & ~3u) && set.magic == SET_MAGIC9,
             oldA = n == (int)((end8 + 3u + 3u) & ~3u) && set.magic == SET_MAGICA;
         uint32_t endB = (uint32_t)((char *)&set.par[P_NPARAMS_B] - (char *)&set),
-                 endC = (uint32_t)((char *)&set.par[P_NPARAMS_C] - (char *)&set);
+                 endC = (uint32_t)((char *)&set.par[P_NPARAMS_C] - (char *)&set),
+                 endD = (uint32_t)((char *)&set.par[P_NPARAMS_D] - (char *)&set);
         int oldB = n == (int)((endB + 3u + 3u) & ~3u) && set.magic == SET_MAGICB,
-            oldC = n == (int)((endC + 3u + 3u) & ~3u) && set.magic == SET_MAGICC;
-        ok = old7 || old8 || old9 || oldA || oldB || oldC || (n == (int)sizeof set && set.magic == SET_MAGIC);
-        if (old7 || old8 || old9 || oldA || oldB || oldC) {   /* AUTO's (what there is of them) where they are now,
+            oldC = n == (int)((endC + 3u + 3u) & ~3u) && set.magic == SET_MAGICC,
+            oldD = n == (int)((endD + 3u + 3u) & ~3u) && set.magic == SET_MAGICD;
+        ok = old7 || old8 || old9 || oldA || oldB || oldC || oldD || (n == (int)sizeof set && set.magic == SET_MAGIC);
+        if (old7 || old8 || old9 || oldA || oldB || oldC || oldD) {   /* AUTO's (what there is of them) where they are now,
                                                                * the new parameters' defaults (LINE 2's, the riff's,
-                                                               * LINE 2 SOUND's) */
-            uint32_t end = oldC ? endC : oldB ? endB : end8;
+                                                               * LINE 2 SOUND's, LINE SEQ AUTO's) */
+            uint32_t end = oldD ? endD : oldC ? endC : oldB ? endB : end8;
             for (p = 0; p < 3; p++)          /* (no memmove on the device; apart, the new place after the old) */
                 (&set.auto_len)[p] = ((uint8_t *)&set)[end + (uint32_t)p];
-            for (p = oldC ? P_NPARAMS_C : oldB ? P_NPARAMS_B : P_NPARAMS_A; p < P_NPARAMS; p++)
+            for (p = oldD ? P_NPARAMS_D : oldC ? P_NPARAMS_C : oldB ? P_NPARAMS_B : P_NPARAMS_A; p < P_NPARAMS; p++)
                 set.par[p] = ps_param(p)->def;
             set.magic = SET_MAGIC;
         }
@@ -283,8 +289,11 @@ static int page_par(int p, int k)
         {-1, -1, -1, -1},
     };
     static const int8_t RIFF[4] = {P_RF_DENSITY, P_RF_MUTATE, P_RF_JUMP, P_RF_HOLD};   /* LINE SEQ on a riff */
+    static const int8_t AUTO[4] = {P_LA_RIFF, P_LA_SWAP, P_LA_DENSITY, P_LA_MUTATE};  /* LINE SEQ on AUTO */
     if (p == PG_MIX)
         return k == 1 ? TRACK_LEVEL[mix_track % NTRACK] : k == 2 ? TRACK_SEND[mix_track % NTRACK] : -1;
+    if (p == PG_LINE_SEQ && ps_line_style_now() == 0)   /* (AUTO: its own, whichever plays) */
+        return AUTO[k & 3];
     if (p == PG_LINE_SEQ && ps_line_riff_now())
         return RIFF[k & 3];
     return PAR[clamp(p, 0, NPAGE - 1)][k & 3];
@@ -602,11 +611,12 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         host_skew = 0;
         return 1;
     }
-    if (!strcmp(cmd, "oldset")) {        /* the settings saved as an older version's (C, B, A, 9, 8, 7): a reboot takes
+    if (!strcmp(cmd, "oldset")) {        /* the settings saved as an older version's (D, C, B, A, 9, 8, 7): a reboot takes
                                           * them */
         settings_t o = set;
-        int v7 = !strcmp(a, "7"), vB = !strcmp(a, "B"), vC = !strcmp(a, "C"), k;
-        uint32_t end = (uint32_t)((char *)&o.par[vC ? P_NPARAMS_C : vB ? P_NPARAMS_B : P_NPARAMS_A - v7] - (char *)&o);
+        int v7 = !strcmp(a, "7"), vB = !strcmp(a, "B"), vC = !strcmp(a, "C"), vD = !strcmp(a, "D"), k;
+        uint32_t end = (uint32_t)((char *)&o.par[vD ? P_NPARAMS_D : vC ? P_NPARAMS_C : vB ? P_NPARAMS_B : P_NPARAMS_A - v7]
+                                  - (char *)&o);
         for (k = 0; k < 3; k++)              /* (AUTO's, after the parameters it had) */
             ((uint8_t *)&o)[end + (uint32_t)k] = (&o.auto_len)[k];
         o.magic = v7 ? SET_MAGIC7 : SET_MAGIC8;
@@ -614,8 +624,8 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
             o.magic = SET_MAGIC9;
             end += 2u;
         }
-        if (!strcmp(a, "A") || vB || vC) {
-            o.magic = vC ? SET_MAGICC : vB ? SET_MAGICB : SET_MAGICA;
+        if (!strcmp(a, "A") || vB || vC || vD) {
+            o.magic = vD ? SET_MAGICD : vC ? SET_MAGICC : vB ? SET_MAGICB : SET_MAGICA;
             end += 3u;
         }
         plat_store_save(OBJ_SETTINGS, &o, (end + 3u) & ~3u);
@@ -1675,6 +1685,8 @@ static void draw_rule(void)
                                       : ui.page == PG_LINE_SEQ ? ps_line_style_name(ps_line_style_now())
                                                                : ps_type_name(part, ps_type_now(part)),
                      part_txt(PART_HUE[part], 255)) + 6;
+        if (ui.page == PG_LINE_SEQ && ps_line_style_now() == 0)   /* AUTO: the one this phrase plays */
+            xs = cv_text(xs, 0, &FONT_XS, ps_line_riff_now() ? "> RIFF" : "> SPARSE", C_GRAY) + 6;
     }
     if (au_rule && xt - 6 > xs) {         /* AUTO PLAY's: the line a bar, lit as far as the set has come, a mark at each
                                           * chapter's end */

@@ -253,6 +253,7 @@ AUTO	auto
 STYLE	style
 SPARSE	sparse
 RIFF	riff
+SWAP	swap
 JUMP	jump
 HOLD	hold
 MOD	modulation

@@ -21,7 +21,8 @@
  * sixteenths (where in the two bars: the phrase's, not the cell's; the jumps the more; a slide out of one now and
  * then): 0 none; 100 a third of the jumps, a sixth of the pedals (a quarter of the notes or so), the cell going on under them as it was. Its tone
  * breathes over 16 bars (the modulation opening and closing), the jumps brighter than the pedal. AUTO: the line or
- * the riff each phrase (8 bars), never both; the knobs are the one playing's.
+ * the riff each phrase (8 bars), never both, with LINE SEQ's knobs its own (Riff: how often the riff; Swap: how
+ * often a phrase turns to the other; Density and Mutate: both's, less or more), whichever plays.
  *
  * The voice: the modulation falls from the accent's height to the world's floor (Bite: both higher or lower; Decay:
  * the fall slower or quicker; a wah in some worlds: it swings with the note); the pitch glides on a slide; the note's length is Length's share of its step. Over 150 Hz only: a low
@@ -176,6 +177,15 @@ enum { LS_AUTO, LS_SPARSE, LS_RIFF, LS_N };
 static const char *const LS_NAME[LS_N] = {"AUTO", "SPARSE", "RIFF"};
 static int ln_style_now(void) { return ln.style == LS_AUTO ? ln.auto_style : ln.style; }   /* (AUTO: this phrase's) */
 static int ln_riff(void) { return ln_style_now() == LS_RIFF; }
+static float ln_par(int p, int ap)     /* the line's or the riff's Density or Mutate; on AUTO moved by AUTO's (50: none) */
+{
+    int v = par[p];
+    if (ln.style == LS_AUTO) {
+        v += par[ap] - 50;
+        v = v < 0 ? 0 : v > 100 ? 100 : v;
+    }
+    return (float)v;
+}
 static uint32_t rf_k(uint32_t i) { return (i + ln.rf_off) % ln.rf_len; }   /* step i's in the cell */
 static float rf_jump(void) { return (float)par[P_RF_JUMP] / 100.0f; }   /* Jump: how it jumps */
 static int rf_ped(uint32_t k)          /* the cell's step k is the pedal (Range 0: 65 of 100, 50: 45, 100: 25) */
@@ -191,7 +201,7 @@ static int rf_double(uint32_t k)       /* a 32nd's double: Jump over 50, in the 
 }
 static int rf_cell_on(uint32_t k)      /* the cell's step k on (Density: at 50 near all, a rest or so a cell; 100 all) */
 {
-    return (float)ln.rf_on[k] < 1000.0f * fm_minf(0.92f * (float)par[P_RF_DENSITY] / 50.0f, 1.0f);
+    return (float)ln.rf_on[k] < 1000.0f * fm_minf(0.92f * ln_par(P_RF_DENSITY, P_LA_DENSITY) / 50.0f, 1.0f);
 }
 static int rf_holds(uint32_t i)        /* the phrase's step i held (Hold's share: 100, a third of the jumps; a pedal
                                         * half as likely) */
@@ -233,7 +243,7 @@ static int ln_on(const world_t *w, uint32_t i)   /* step i sounds (more Density:
         uint32_t st, len;
         return rf_lay(i, &st, &len);
     }
-    dens = w->line_dens * (float)par[P_LINE_DENSITY] / 50.0f * (1.0f + 0.4f * m.energy);
+    dens = w->line_dens * ln_par(P_LINE_DENSITY, P_LA_DENSITY) / 50.0f * (1.0f + 0.4f * m.energy);
     return (float)ln.r_on[i] < 1000.0f * dens * WEIGHT[i % 4u];
 }
 
@@ -369,8 +379,9 @@ static void rf_draw(void)              /* the riff anew: its cell, its rhythm, i
 static void rf_mutate(void)            /* every 4 bars: the melody moves a step, or a jump's note (Mutate: how many;
                                         * any Mutate, one at least; its rhythm stays) */
 {
-    int n = (int)((float)par[P_RF_MUTATE] / 100.0f * 3.0f * (0.5f + m.drift) + (float)(rf_rnd() % 100u) / 100.0f), k;
-    if (par[P_RF_MUTATE] > 0 && n < 1)
+    float mu = ln_par(P_RF_MUTATE, P_LA_MUTATE);
+    int n = (int)(mu / 100.0f * 3.0f * (0.5f + m.drift) + (float)(rf_rnd() % 100u) / 100.0f), k;
+    if (mu > 0.0f && n < 1)
         n = 1;
     for (k = 0; k < n; k++)
         if (rf_rnd() % 100u < 60u) {
@@ -383,14 +394,20 @@ static void rf_mutate(void)            /* every 4 bars: the melody moves a step,
             rf_find_lead();
         }
 }
-static void ln_style_choose(uint32_t rb)   /* AUTO: this phrase the line or the riff (a drop: the riff more; after,
-                                            * now and then the other) */
+static void ln_style_choose(uint32_t rb)   /* AUTO: this phrase the line or the riff. A drop: the riff by RIFF (50:
+                                            * 65 of 100, 77 up all); after, SWAP's share of the phrases turn to the
+                                            * other, leaning by RIFF (50: always; up, the riff kept more, the line
+                                            * left more; 100, 0: one only) */
 {
     uint32_t r = rf_rnd() % 100u;
+    float riff = (float)par[P_LA_RIFF];
     if (rb == 0u)
-        ln.auto_style = r < 65u ? LS_RIFF : LS_SPARSE;
-    else if (r < 40u)
-        ln.auto_style = ln.auto_style == LS_RIFF ? LS_SPARSE : LS_RIFF;
+        ln.auto_style = (float)r < riff * 1.3f ? LS_RIFF : LS_SPARSE;
+    else if ((int)r < par[P_LA_SWAP]) {
+        float go = (ln.auto_style == LS_RIFF ? 100.0f - riff : riff) / 50.0f;   /* (to the other: 0..1, capped) */
+        if (go >= 1.0f || (float)(rf_rnd() % 100u) < 100.0f * go)   /* (always: no draw) */
+            ln.auto_style = ln.auto_style == LS_RIFF ? LS_SPARSE : LS_RIFF;
+    }
 }
 
 static void ln_draw(const world_t *w)
@@ -692,7 +709,7 @@ static void ln_step(const world_t *w, uint32_t t, uint32_t bar, uint32_t rb, uin
             if (i == 0u)               /* (the riff's cell end to end: on from where the last phrase left it) */
                 ln.rf_off = (uint8_t)((ln.rf_off + LN_STEPS) % ln.rf_len);
             if (rb % 4u == 0u) {       /* every 4 bars: Mutate rewrites a few */
-                int k, n = (int)((float)par[P_LINE_MUTATE] / 100.0f * 6.0f * (0.5f + m.drift)
+                int k, n = (int)(ln_par(P_LINE_MUTATE, P_LA_MUTATE) / 100.0f * 6.0f * (0.5f + m.drift)
                                  + (float)(rnd() % 100u) / 100.0f);
                 for (k = 0; k < n; k++)
                     ln_draw_step(w, rnd() % LN_STEPS);

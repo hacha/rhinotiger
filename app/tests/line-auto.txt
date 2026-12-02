@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 hacha
+# LINE SEQ on AUTO: its own knobs, whichever of the two plays: K1 RIFF (how often the riff: 0 the sparse line only, 100
+# the riff only), K2 SWAP (how often a phrase turns to the other), K3 DENSITY and K4 MUTATE (the line's and the riff's,
+# less or more: 50 as theirs).
+# COLD SIGNAL, 152: a bar is 1.58 s, a phrase (8 bars) 12.6 s; the line comes in after the intro's 16 bars.
+wait 2400   # the logo
+listen
+wait 600
+expect playing 1
+tap LFO
+wait 30
+tap LFO
+wait 30
+expect page 11
+expect line_style 0
+# AUTO's own: RIFF (param67, 50 at first) on K1, SWAP (param68, 40) on K2 (two a detent, the script's turns)
+turn K1 1
+wait 30
+said RIFF
+expect param67 52
+turn K2 -1
+wait 30
+said SWAP
+expect param68 38
+# RIFF 100, SWAP 100: the riff every phrase
+turn K1 60
+wait 30
+expect param67 100
+turn K2 70
+wait 30
+expect param68 100
+wait 40000
+expect line_riff 1
+wait 13000
+expect line_riff 1
+wait 13000
+expect line_riff 1
+# RIFF 0: the sparse line from the next phrase on, its knobs AUTO's still
+turn K1 -60
+wait 30
+expect param67 0
+wait 13000
+expect line_riff 0
+turn K1 1
+wait 30
+said RIFF
+turn K1 -1
+wait 30
+wait 13000
+expect line_riff 0
+# DENSITY 0 (param69, the sparse line's 50 less): none of its steps on
+turn K3 -60
+wait 30
+said DENSITY
+expect param69 0
+expect param33 50
+expect line_on 0
+turn K3 60
+wait 30
+expect param69 100
+expect line_on >10
+# SPARSE: the sparse line's own knobs again (K3 RANGE), AUTO's kept
+turn ALGO 1
+wait 30
+said SPARSE
+turn K3 1
+wait 30
+said RANGE
+expect param69 100
+expect line_on >4   # (its own 50 again: about the ten it began with, Mutate's moves since)
+expect line_on <16

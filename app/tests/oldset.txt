@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 hacha
-# Settings saved by older versions are taken: an A's (without LINE 2's four), a 9's, an 8's (without AUTO's two), a 7's (without MORPH too), a B's (without the riff's four), a C's (without LINE 2 SOUND's four)
+# Settings saved by older versions are taken: an A's (without LINE 2's four), a 9's, an 8's (without AUTO's two), a 7's (without MORPH too), a B's (without the riff's four), a C's (without LINE 2 SOUND's four), a D's (without LINE SEQ AUTO's four)
 wait 3000   # the logo, then the play
 turn K1 5
 wait 30
@@ -145,3 +145,36 @@ expect param63 40
 expect param64 35
 expect param65 0
 expect param66 50
+# a D's (without LINE SEQ AUTO's four): LINE 2 SOUND's kept, AUTO's at their defaults
+wait 3000
+tap HOME
+wait 30
+tap LFO
+wait 30
+tap LFO
+wait 30
+expect page 11
+expect line_style 0
+turn K1 10
+wait 30
+expect param67 >50
+tap LFO
+wait 30
+tap LFO
+wait 30
+expect page 13
+turn K1 10
+wait 30
+expect param63 >40
+oldset D
+reboot
+wait 600
+expect world 3
+expect param0 60
+expect auto_len 2
+expect perform 70
+expect param63 >40
+expect param67 50
+expect param68 40
+expect param69 50
+expect param70 50

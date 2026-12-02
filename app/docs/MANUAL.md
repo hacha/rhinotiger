@@ -466,9 +466,11 @@ Hold LFO on this page and the phrase is drawn anew from the next bar. The messag
 
 ### 5.12 LINE SEQ
 
-![The LINE SEQ page: AUTO in the rule, Density 50, Mutate 50, Range 50, Slide 50](img/screen-line-seq.png "LINE SEQ")
+![The LINE SEQ page: AUTO > SPARSE in the rule, Riff 50, Swap 40, Density 50, Mutate 50](img/screen-line-seq.png "LINE SEQ")
 
 The line's phrase itself, and its style. Its 32 steps show at once, so you hear a change straight away.
+
+On SPARSE the knobs are:
 
 - DENSITY (default 50): how many of the 32 steps sound, leaning to the offbeats.
 - MUTATE (default 50): how many steps are rewritten every four bars. DRIFT adds to it.
@@ -479,11 +481,11 @@ ALGORITHM picks the line's style. The types of the voice are on LINE.
 
 | Style | What the line plays |
 | --- | --- |
-| AUTO | Each phrase (8 bars) one of the other two, never both. The knobs are those of the one that plays. |
+| AUTO | Each phrase (8 bars) one of the other two, never both. It has knobs of its own (see below). |
 | SPARSE | The phrase as described above, 32 steps of its own. |
 | RIFF | A short cell of 3 to 8 sixteenths, over and over, end to end (a cell of 5 or 7 rolls across the bars). |
 
-**The riff.** On a riff (RIFF, or AUTO's phrase of one) the knobs of LINE SEQ are the riff's own. Near all of the cell's steps sound. A pedal note comes back and again, and other notes jump off it, moving with a melody that steps every half bar.
+**The riff.** On RIFF the knobs of LINE SEQ are the riff's own. Near all of the cell's steps sound. A pedal note comes back and again, and other notes jump off it, moving with a melody that steps every half bar.
 
 - DENSITY (default 50): how many of the cell's steps sound. At 50 nearly all, a rest or so in a cell; at 100 all.
 - MUTATE (default 50): every four bars a step of the melody, or the note of a jump, moves. The rhythm stays.
@@ -491,6 +493,17 @@ ALGORITHM picks the line's style. The types of the voice are on LINE.
 - HOLD (default 30): now and then a note is held, an eighth or a dotted eighth, among the sixteenths, and the cell goes on under it as it was. At 0 none; at 100 about a quarter of the notes. The jumps are held more than the pedal. Held notes are A's only.
 
 On a riff the tone breathes slowly, over 16 bars, the modulation opening and closing, the jumps brighter than the pedal. B has this breath too.
+
+**AUTO's knobs.** On AUTO, LINE SEQ has four knobs of its own, whichever of the two plays:
+
+- RIFF (default 50): how often AUTO picks the riff. At 0 the sparse line only; at 100 the riff only. At 50, after a drop the riff about two times in three.
+- SWAP (default 40): how often a phrase (8 bars) turns to the other one. At 0 it keeps what the drop chose; at 100 it reconsiders every phrase, leaning by RIFF.
+- DENSITY (default 50): moves the sparse line's Density and the riff's Density, both, less or more. At 50 each is as it has it; the knob adds or subtracts its distance from 50.
+- MUTATE (default 50): the same for both Mutate.
+
+The sparse line's RANGE and SLIDE and the riff's JUMP and HOLD are set by switching ALGORITHM to SPARSE or RIFF; those settings are what AUTO plays with. AUTO's four knobs are kept apart from them.
+
+On AUTO the left of the rule says `AUTO > SPARSE` or `AUTO > RIFF`: the one this phrase plays.
 
 Holding LFO draws the phrase anew here too (`NEW PHRASE`).
 

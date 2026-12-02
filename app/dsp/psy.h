@@ -60,6 +60,9 @@ enum { P_ENERGY, P_DETAIL, P_DARK, P_DRIFT,                  /* MAIN: the macros
                                                               * longer), a modulation swinging it (its own: 0 none;
                                                               * low, a wobble on the beat's divisions; high, fast, a
                                                               * buzz), LINE's Drive less or more */
+       P_LA_RIFF, P_LA_SWAP, P_LA_DENSITY, P_LA_MUTATE,      /* LINE SEQ on AUTO (STYLE): how often the riff, how
+                                                              * often a phrase turns to the other; the line's and the
+                                                              * riff's Density and Mutate, less or more (50: as theirs) */
        P_NPARAMS };
 typedef struct {
     const char *name;
