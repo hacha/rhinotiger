@@ -65,17 +65,18 @@ PLAY rests it. Press it again and it begins anew, sparse as before.
 
 ## 3. The screen
 
-![The MAIN page while it plays, with the parts numbered 1 to 9: 1 the world's name, 2 the tempo, 3 the beat lamp, 4 the lanes, 5 the phrase, 6 the sound thrown, 7 the left of the rule, 8 the page's name and bars, 9 the knobs](img/screen-map.svg "The parts of the screen")
+![The MAIN page while it plays, with the parts numbered 1 to 10: 1 the world's name, 2 the tempo, 3 the beat lamp, 4 the battery, 5 the lanes, 6 the phrase, 7 the sound thrown, 8 the left of the rule, 9 the page's name and bars, 10 the knobs](img/screen-map.svg "The parts of the screen")
 
 1. **The world's name** (see 9. Worlds). Its colours flow to the right with each beat while the music plays, and turn grey while it rests. For a moment after you do something (turn a knob, press a button), it says what happened instead.
 2. **The tempo**, in beats per minute.
 3. **The beat lamp.** It blinks on the beat, and is white on the first beat of a bar.
-4. **The lanes.** Five rows, KICK, BASS, PERC, EVENTS and LINE. Each shows the bar that is playing, one cell for every sixteenth: a taller block is a harder hit, a dot is a rest, and a white cell marks the sixteenth sounding now. The line draws its notes by height. The lane of the part whose page you are on is brightest; a muted part is dark.
-5. **The phrase.** Eight small bars, one for each bar of the phrase; the one playing is lit. In a break or a build it counts that section's bars instead (see 8. Sections), and when a section is cued, `BREAK >`, `BUILD >` or `DROP >` waits there until the next bar. While the music is lighter (see 5.17), `LIGHTER` shows at the bottom left under the lanes, to the right of that cue if there is one.
-6. **The sound thrown.** The name of the one-shot sound you threw from the keys (see 6. The keys).
-7. **The left of the rule.** The name of what ALGORITHM has picked (see 4. Controls). Also what needs saying: `REC: NEXT BAR` while REC waits and `REC: BAR 1/4` while it takes (see 6. The keys), the minutes gone while AUTO PLAY is on (see 5.5), and `SAVE: KEEP IT` on GLOBAL when something is not saved.
-8. **The page.** The name of the page you are on, and a row of 17 small bars, one for each page, with the shown one lit.
-9. **The knobs.** The name, the value and a thin bar for each of K1 to K4. A knob you have just turned lights up.
+4. **The battery.** At the far right end. It stands upright and fills from the bottom: three cells when full, then two, then one cell in red, and last an empty red case, which means it is time to charge. While the FM-1 is powered over USB, the tip of the battery lights up and it shows three cells. The emulator on the website has no battery, so none is shown there, and the tempo and the lamp sit at the right end.
+5. **The lanes.** Five rows, KICK, BASS, PERC, EVENTS and LINE. Each shows the bar that is playing, one cell for every sixteenth: a taller block is a harder hit, a dot is a rest, and a white cell marks the sixteenth sounding now. The line draws its notes by height. The lane of the part whose page you are on is brightest; a muted part is dark.
+6. **The phrase.** Eight small bars, one for each bar of the phrase; the one playing is lit. In a break or a build it counts that section's bars instead (see 8. Sections), and when a section is cued, `BREAK >`, `BUILD >` or `DROP >` waits there until the next bar. While the music is lighter (see 5.17), `LIGHTER` shows at the bottom left under the lanes, to the right of that cue if there is one.
+7. **The sound thrown.** The name of the one-shot sound you threw from the keys (see 6. The keys).
+8. **The left of the rule.** The name of what ALGORITHM has picked (see 4. Controls). Also what needs saying: `REC: NEXT BAR` while REC waits and `REC: BAR 1/4` while it takes (see 6. The keys), the minutes gone while AUTO PLAY is on (see 5.5), and `SAVE: KEEP IT` on GLOBAL when something is not saved.
+9. **The page.** The name of the page you are on, and a row of 17 small bars, one for each page, with the shown one lit.
+10. **The knobs.** The name, the value and a thin bar for each of K1 to K4. A knob you have just turned lights up.
 
 Two pages have a picture of their own instead of the lanes. On MIX it is the mixer, six strips (see 5.15). On ECHO it is the grid of sixteen effects and the six parts (see 7. The performance).
 

@@ -129,14 +129,15 @@ def screen_map():
     L, R = 36, W - 36                                  # the numbers' columns, left and right of the screen
     for n, (x, y), (bx, by) in [
         (1, (9, 13), (L, at(0, 13)[1])),               # the world's name (and a message)
-        (2, (204, 7), (at(204, 0)[0], 24)),            # the tempo
-        (3, (230, 15), (R, at(0, 15)[1])),             # the beat's lamp
-        (4, (8, 85), (L, at(0, 85)[1])),               # the lanes
-        (5, (8, 151), (L, at(0, 151)[1])),             # the phrase
-        (6, (228, 167), (R, at(0, 167)[1])),           # the sound thrown
-        (7, (6, 187), (L, at(0, 187)[1])),             # the rule's left
-        (8, (230, 186), (R, at(0, 196)[1])),           # the page, and the pages' row
-        (9, (6, 216), (L, at(0, 226)[1])),             # the knobs
+        (2, (186, 7), (at(186, 0)[0], 24)),            # the tempo
+        (3, (212, 12), (at(212, 0)[0] + 12, 24)),      # the beat's lamp
+        (4, (229, 13), (R, at(0, 13)[1])),             # the battery
+        (5, (8, 85), (L, at(0, 85)[1])),               # the lanes
+        (6, (8, 151), (L, at(0, 151)[1])),             # the phrase
+        (7, (228, 167), (R, at(0, 167)[1])),           # the sound thrown
+        (8, (6, 187), (L, at(0, 187)[1])),             # the rule's left
+        (9, (230, 186), (R, at(0, 196)[1])),           # the page, and the pages' row
+        (10, (6, 216), (L, at(0, 226)[1])),            # the knobs
     ]:
         tx, ty = at(x, y)
         o.append(lead(bx, by, tx, ty))

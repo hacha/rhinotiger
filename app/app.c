@@ -1347,13 +1347,36 @@ static int32_t text_rainbow(int32_t x, int32_t y, const felucca_font_t *f, const
     return x;
 }
 
+#define C_LOW 0xF904u                        /* (the battery running low: red, whatever the theme) */
+/* the battery, standing at the header's right end (10 px in, as the world's name from the left; its foot on the
+ * beat lamp's, row 19): three cells from the bottom up in the values' colour, the last one red, none a red case; a USB
+ * host's power the tip lit. Not read (the emulator), nothing: then the tempo and the lamp keep the right end */
+static void draw_battery(int b)
+{
+    const int x = 222, y = 6;
+    const uint16_t c = b == 0 ? C_LOW : C_GRAY;
+    int i;
+    if (b < 0)
+        return;
+    cv_rect(x + 2, y, 4, 2, b == 4 ? C_HI : c);   /* (the tip) */
+    cv_rect(x, y + 2, 8, 1, c);              /* (the case) */
+    cv_rect(x, y + 13, 8, 1, c);
+    cv_rect(x, y + 2, 1, 12, c);
+    cv_rect(x + 7, y + 2, 1, 12, c);
+    for (i = 0; i < (b == 4 ? 3 : b); i++)
+        cv_rect(x + 2, y + 10 - i * 3, 4, 2, b == 1 ? C_LOW : C_HI);
+}
+
 static void draw_header(uint32_t now)
 {
     char t[12];
     int32_t x;
+    const int bat = plat_battery();
+    const int32_t r = bat >= 0 ? 216 : 230;  /* (the right end left to the rest: the battery's gap before it) */
     cv_begin(240, 32, C_BLACK);
+    draw_battery(bat);
     if (now < ui.msg_until) {                /* a message over the header */
-        int big = 18 + text_w(&FONT_B, ui.msg[0]) + text_w(&FONT_B, ui.msg[1]) <= 230;
+        int big = 18 + text_w(&FONT_B, ui.msg[0]) + text_w(&FONT_B, ui.msg[1]) <= r;
         int32_t y = big ? 6 : 9;
         const felucca_font_t *f = big ? &FONT_B : &FONT_XS;
         x = cv_text(10, y, f, ui.msg[0], C_WHITE);
@@ -1389,10 +1412,10 @@ static void draw_header(uint32_t now)
         else
             cv_text(10, 6, &FONT_B, ps_world_name(ps_world_now()), C_GRAY);
         int_text(ps_bpm(), t);
-        x = 230 - text_w(&FONT_B, t) - 14;
+        x = r - text_w(&FONT_B, t) - 14;
         cv_text(x, 6, &FONT_B, t, C_WHITE);
         if (ps_playing())                    /* the beat: a lamp, its hue a step round each beat, white on the bar's */
-            cv_rect(222, 12, 8, 8, tick % PS_TPB < 6u ? (beat == 0u ? C_WHITE : part_col(LANE_HUE[beat + 1u], 255))
+            cv_rect(r - 8, 12, 8, 8, tick % PS_TPB < 6u ? (beat == 0u ? C_WHITE : part_col(LANE_HUE[beat + 1u], 255))
                                                       : part_col(LANE_HUE[beat + 1u], 60));
     }
     cv_blit(0, 0);
