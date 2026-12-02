@@ -35,7 +35,8 @@ expect param55 0
 expect lb_mode 0
 expect lb_on 0
 expect lb_notes 0
-# ALGORITHM: B's type, A's voice (SAME at first: A's type; then the line's: ACID, GLASS, GROWL, REED, BEND, CRUSH),
+# ALGORITHM: B's type, A's voice (SAME at first: A's type; then the line's: ACID, GLASS, GROWL, REED, BEND, CRUSH,
+# PLUCK, YOI, TWIN),
 # A's type as it was
 expect lb_type 0
 expect line_type 0
@@ -50,12 +51,16 @@ expect lb_type 3
 said GROWL
 turn ALGO 4
 wait 30
+expect lb_type 7
+said PLUCK
+turn ALGO 3
+wait 30
 expect lb_type 0
 said SAME
 turn ALGO -1
 wait 30
-expect lb_type 6
-said CRUSH
+expect lb_type 9
+said TWIN
 turn ALGO 1
 wait 30
 expect lb_type 0

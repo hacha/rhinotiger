@@ -171,7 +171,7 @@ void ps_colour(int c);
 int ps_colour_now(void);
 /* each part's type (ALGORITHM on its page, or on MIX its track's): a few sounds of it (ps_ntypes, up to PS_NTYPE), 0
  * the world's own. A type takes from a part's next note. The bass's are its colours. */
-#define PS_NTYPE 6
+#define PS_NTYPE 9
 void ps_type(int part, int t);
 int ps_type_now(int part);
 int ps_ntypes(int part);
@@ -179,7 +179,7 @@ const char *ps_type_name(int part, int t);
 void ps_line_new(void);                /* the line's phrase drawn anew as the next bar begins */
 /* the line's second voice, B (LINE 2): its type (ALGORITHM on LINE 2: SAME, A's, then the line's types; PS_NLBTYPE of
  * them), and its MODE's names */
-#define PS_NLBTYPE 7
+#define PS_NLBTYPE 10
 void ps_line_b_type(int t);
 int ps_line_b_type_now(void);
 const char *ps_line_b_type_name(int t);

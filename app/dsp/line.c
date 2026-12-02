@@ -36,7 +36,12 @@
  *   GROWL  the modulator an octave under, deeper, swinging, driven: a throat
  *   REED   the modulator on a whole ratio, its modulation held: a buzz that does not fall
  *   BEND   each note falling into its pitch from a fifth or so over it, in ~40 ms (a slide's notes too): rubber
- *   CRUSH  the world's voice held in steps (about 8 kHz) and its level in few steps, brighter: a broken machine */
+ *   CRUSH  the world's voice held in steps (about 8 kHz) and its level in few steps, brighter: a broken machine
+ *   PLUCK  the level falling as it strikes (Decay: how fast), the modulation falling quicker, harder: a plucked
+ *          string, each note its own
+ *   YOI    the modulation swelling in over the note's first third, then falling slowly: a voice saying "yoi"
+ *   TWIN   a saw's lead (the modulator on the note, deep and held: not the world's squelch), on two carriers
+ *          ~10 cents under and over the note, one leaning left, one right: beating, wide; its notes a little longer */
 
 #define LN_STEPS 32u
 #define LN_GAIN_GLASS 0.72f           /* the types' levels, matched to ACID's by ear-equal RMS (tools: a render each) */
@@ -44,6 +49,11 @@
 #define LN_GAIN_REED 0.87f
 #define LN_GAIN_BEND 1.0f
 #define LN_GAIN_CRUSH 0.8f
+#define LN_GAIN_PLUCK 1.2f
+#define LN_GAIN_YOI 1.0f
+#define LN_GAIN_TWIN 1.4f
+#define LN_TWIN 1.0058f                /* TWIN: its carriers' spread (~10 cents a side), */
+#define LN_TWIN_W 0.35f                /* its side's width */
 typedef struct {                       /* a voice: A the line's own, B its answer */
     float t, gate;                     /* seconds since the note (< 0: silent), its length */
     float amp;                         /* the level, following the envelope (a new note over an old: no step) */
@@ -55,6 +65,11 @@ typedef struct {                       /* a voice: A the line's own, B its answe
     float bend;                        /* BEND: octaves over the note now, falling to none */
     uint8_t crush, hc;                 /* CRUSH: on; its samples counted */
     float hx;                          /* (the sample held) */
+    float pk, pk_k;                    /* PLUCK: the level's fall now (1: none), its step a sample */
+    float rise, rise_k;                /* YOI: the modulation's swell now, 0..1, its step a sample (0: none) */
+    float c2, slp;                     /* TWIN: the second carrier's phase; the side's (the two's difference) low-pass, */
+    hp2_t shp[2];                      /* its low cut */
+    uint8_t twin;
     float lp;
     float pan, pan_to;                 /* left and right now, gliding to the note's (over a sounding note: no step) */
     hp2_t hp[2];                       /* over 150 Hz, 24 dB an octave: under it the kick's and the bass's */
@@ -535,7 +550,8 @@ static void ln_strike(const world_t *w, ln_voice_t *v, int type, float f, int ac
     if (!glide) {
         v->inc = f;
         if (!sounding)                 /* from silence: from the same place; over a sounding note: on from where it is */
-            v->cph = v->mph = v->dc = v->dm = 0.0f;
+            v->cph = v->mph = v->dc = v->dm = 0.0f, v->c2 = 0.25f;   /* (TWIN's second a quarter on: neither
+                                        * all middle nor all side as it strikes) */
     }
     v->t = 0.0f;
     v->gate = step_s * (slides ? 1.05f : w->line_gate * fe->gate_k);
@@ -548,6 +564,9 @@ static void ln_strike(const world_t *w, ln_voice_t *v, int type, float f, int ac
     v->gain = 1.0f;
     v->bend = 0.0f;
     v->crush = 0;
+    v->pk = v->pk_k = v->rise = 1.0f;
+    v->rise_k = 0.0f;
+    v->twin = 0;
     switch (type) {
     case 1:                            /* GLASS */
         v->ratio = w->line_ratio + 2.41f;
@@ -582,6 +601,33 @@ static void ln_strike(const world_t *w, ln_voice_t *v, int type, float f, int ac
         v->idx *= 1.2f;
         v->wah = 0.0f;
         v->gain = LN_GAIN_CRUSH;
+        break;
+    case 6:                            /* PLUCK */
+        v->idx *= 1.3f;
+        v->idx_floor *= 0.5f;
+        v->idx_k = fm_expf(-1000.0f / (0.5f * ms * PS_SR));
+        v->pk_k = fm_expf(-1000.0f / (fm_clampf(1.2f * ms, 40.0f, 400.0f) * PS_SR));
+        v->wah = 0.0f;
+        v->gate *= 1.5f;
+        v->gain = LN_GAIN_PLUCK;
+        break;
+    case 7:                            /* YOI */
+        v->idx *= 1.4f;
+        v->idx_k = fm_expf(-1000.0f / (fm_maxf(3.0f * ms, 150.0f) * PS_SR));
+        v->rise = 0.0f;
+        v->rise_k = 1.0f - fm_expf(-1.0f / (fm_maxf(0.35f * v->gate, 0.015f) * PS_SR));
+        v->wah = 0.0f;
+        v->gain = LN_GAIN_YOI;
+        break;
+    case 8:                            /* TWIN: a saw's lead, held (not the world's squelch), a little longer */
+        v->twin = 1;
+        v->ratio = 1.0f;
+        v->idx = 2.0f * (acc ? 1.2f : 1.0f) * (1.0f + 0.4f * fe->dark) * bite;
+        v->idx_floor = 0.85f * v->idx;
+        v->idx_k = fm_expf(-1000.0f / (fm_maxf(8.0f * ms, 400.0f) * PS_SR));
+        v->wah = 0.0f;
+        v->gate *= 1.3f;
+        v->gain = LN_GAIN_TWIN;
         break;
     }
     v->gate += step_s * fe->hold;      /* (a riff's held note; else none) */
@@ -681,7 +727,7 @@ static void ln_step(const world_t *w, uint32_t t, uint32_t bar, uint32_t rb, uin
 static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, float *r)   /* a voice's sample into l,
                                                                                       * r; returns it (the send) */
 {
-    float env, x, mo, idx, sw = 0.0f;
+    float env, x, mo, idx, sw = 0.0f, sd = 0.0f;
     const float wet = v->dry ? 0.0f : p->wet;
     if (v->t < 0.0f)
         return 0.0f;
@@ -697,12 +743,28 @@ static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, floa
         if (env < 0.0f)
             env = 0.0f;
     }
+    if (v->pk_k < 1.0f) {              /* PLUCK: the level falling from the strike (through the slope: no step on a
+                                        * new note over it); gone, the note ends */
+        env *= v->pk;
+        v->pk *= v->pk_k;
+        if (v->pk < 0.0005f && v->amp < 0.001f) {
+            v->t = -1.0f;
+            v->amp = 0.0f;
+            return 0.0f;
+        }
+    }
     v->amp += (env - v->amp) * 0.03f;  /* ~0.75 ms: the attack, and a retrigger's dip, as slopes */
     env = v->amp;
     v->inc += (v->inc_to - v->inc) * 0.004f;   /* a slide: ~5 ms */
     v->idx = v->idx_floor + (v->idx - v->idx_floor) * v->idx_k;
-    v->idx_s += (v->idx - v->idx_s) * (v->drive > 0.0f ? 0.012f : 0.05f);   /* ~0.45 ms (GROWL, deeper: ~2 ms; a deep
-                                                                             * index moving fast sweeps the phase: a click) */
+    idx = v->idx;
+    if (v->rise_k > 0.0f) {            /* YOI: swelling in */
+        v->rise += (1.0f - v->rise) * v->rise_k;
+        idx *= v->rise;
+    }
+    v->idx_s += (idx - v->idx_s) * (v->drive > 0.0f || v->rise_k > 0.0f ? 0.012f : 0.05f);   /* ~0.45 ms (GROWL,
+                                     * deeper, and YOI, its swell started anew over a sounding note: ~2 ms; a deep
+                                     * index moving fast sweeps the phase: a click) */
     idx = v->idx_s;
     if (v->wah > 0.0f) {               /* the wah: the modulation swinging with the note */
         if ((v->wah_ph += 7.0f * dt) >= 1.0f)
@@ -716,14 +778,25 @@ static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, floa
             ln.b_mod_ph -= 1.0f;
     }
     mo = fm_sin_turns(v->mph);
-    x = fm_sin_turns(v->cph + idx * mo * 0.159155f) * env;
+    x = fm_sin_turns(v->cph + idx * mo * 0.159155f);
+    if (v->twin) {                     /* TWIN: the two, their middle and their side */
+        float b = fm_sin_turns(v->c2 + idx * mo * 0.159155f);
+        sd = 0.5f * (x - b) * env;
+        x = 0.5f * (x + b);
+    }
+    x *= env;
     {
         float inc = v->inc;
         if (v->bend > 0.0005f) {       /* BEND: falling into the note (~40 ms) */
             inc *= fm_exp2f(v->bend);
             v->bend *= 0.99943f;
         }
-        if ((v->cph += inc) >= 1.0f)
+        if (v->twin) {                 /* (~10 cents over; the first as far under) */
+            if ((v->c2 += inc * LN_TWIN) >= 1.0f)
+                v->c2 -= 1.0f;
+            if ((v->cph += inc * (2.0f - LN_TWIN)) >= 1.0f)
+                v->cph -= 1.0f;
+        } else if ((v->cph += inc) >= 1.0f)
             v->cph -= 1.0f;
         if ((v->mph += inc * v->ratio) >= 1.0f)
             v->mph -= 1.0f;
@@ -755,11 +828,19 @@ static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, floa
         v->lp += (x - v->lp) * 0.6f;
         x = hp2(&v->hp[1], hp2(&v->hp[0], v->lp, HP150), HP150) * 0.22f * v->gain;
     }
-    if (p->am > 0.0f)                  /* B: MOD, fast: the level swung too */
+    if (v->twin || v->slp > 1e-6f || v->slp < -1e-6f) {   /* TWIN's side: filtered as the middle, at its level
+                                        * (none of DRIVE's); after it, over another type's note, dying away */
+        v->slp += (sd - v->slp) * 0.6f;
+        sd = hp2(&v->shp[1], hp2(&v->shp[0], v->slp, HP150), HP150) * 0.22f * v->gain * LN_TWIN_W
+             * (wet > 0.0f ? (1.0f - 0.3f * wet) * p->g : 1.0f);
+    }
+    if (p->am > 0.0f) {                /* B: MOD, fast: the level swung too */
         x *= 1.0f - p->am * (0.5f + 0.5f * sw);
+        sd *= 1.0f - p->am * (0.5f + 0.5f * sw);
+    }
     v->pan += (v->pan_to - v->pan) * 0.003f;   /* ~8 ms */
-    *l += x * (1.0f - v->pan);
-    *r += x * (1.0f + v->pan);
+    *l += x * (1.0f - v->pan) + sd;
+    *r += x * (1.0f + v->pan) - sd;
     return x;
 }
 static float ln_render(const world_t *w, float dt, float *l, float *r)   /* A; returns the send */

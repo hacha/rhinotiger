@@ -487,7 +487,7 @@ enum { CMD_KEY, CMD_FX, CMD_MUTE, CMD_OUT, CMD_FILL, CMD_TYPE, CMD_REC, CMD_HALF
 static const char *const TYPE_NAME[6][PS_NTYPE] = {   /* PART_*; as many as each has */
     [PART_KICK] = {"SOLID", "HARD", "KNOCK", "ZIP", "CRACK"},
     [PART_BASS] = {"ROUND", "BITTEN", "METAL", "HOLLOW", "SNAP", "NASAL"},
-    [PART_LINE] = {"ACID", "GLASS", "GROWL", "REED", "BEND", "CRUSH"},
+    [PART_LINE] = {"ACID", "GLASS", "GROWL", "REED", "BEND", "CRUSH", "PLUCK", "YOI", "TWIN"},
     [PART_PERC] = {"HISS", "TIN", "TICK", "GRIT", "SEED"},
     [PART_EVENTS] = {"ALIVE", "METAL", "LIQUID", "SHARD", "GHOST", "RATCHET"},
     [PART_ATMOS] = {"MIST", "CHIME", "DRONE", "GRAIN", "PULSE"},
@@ -815,10 +815,10 @@ static void cmd_do(uint32_t c)         /* (render, as a block begins) */
         fx.gap_req = 1;
         break;
     case CMD_TYPE:
-        if ((c >> 8 & 7u) < NPART && (c & 7u) < ntypes((int)(c >> 8 & 7u)))
-            s.type[c >> 8 & 7u] = (uint8_t)(c & 7u);
-        else if ((c >> 8 & 7u) == 7u && (c & 7u) < PS_NLBTYPE)   /* the line's B */
-            ln.b_type = (uint8_t)(c & 7u);
+        if ((c >> 8 & 7u) < NPART && (c & 255u) < ntypes((int)(c >> 8 & 7u)))
+            s.type[c >> 8 & 7u] = (uint8_t)(c & 255u);
+        else if ((c >> 8 & 7u) == 7u && (c & 255u) < PS_NLBTYPE)   /* the line's B */
+            ln.b_type = (uint8_t)(c & 255u);
         else if ((c >> 8 & 7u) == 6u && (c & 7u) < LS_N)      /* the line's style */
             ln.style = (uint8_t)(c & 7u);
         break;
@@ -2020,7 +2020,7 @@ static void atmos_range(uint32_t which, uint32_t a, uint32_t b)
     float colour = j->colour, air = j->air, nx = j->next, f;
     uint32_t i, tick = j->tick;
     int k;
-    if ((unsigned)j->type >= PS_NTYPE) /* (a misread on the second core kept inside the table) */
+    if ((unsigned)j->type >= ntypes(PART_ATMOS))   /* (a misread on the second core kept inside the table) */
         j->type = 0;
     tt = ATMOS_TYPE[j->type];
     if (a == 0u) {                     /* as the block begins: what decays reaches nothing; the air's band, its centre
@@ -2242,6 +2242,7 @@ static void flush_states(void)         /* as a block begins: what decays towards
     s.e_lp[0] = fm_flush(s.e_lp[0]), s.e_lp[1] = fm_flush(s.e_lp[1]);
     s.c_low = fm_flush(s.c_low), s.c_band = fm_flush(s.c_band), s.p_lp[0] = fm_flush(s.p_lp[0]), s.p_lp[1] = fm_flush(s.p_lp[1]);
     LNA.lp = fm_flush(LNA.lp), LNB.lp = fm_flush(LNB.lp), LNA.dlp = fm_flush(LNA.dlp), LNB.dlp = fm_flush(LNB.dlp);
+    LNA.slp = fm_flush(LNA.slp), LNB.slp = fm_flush(LNB.slp);
     fx.wet = fm_flush(fx.wet), fx.lo_g = fm_flush(fx.lo_g), fx.hi_g = fm_flush(fx.hi_g);
     fx.band_g = fm_flush(fx.band_g), fx.fl_g = fm_flush(fx.fl_g), fx.riser_g = fm_flush(fx.riser_g), fx.gate_g = fm_flush(fx.gate_g);
     fx.wash_g = fm_flush(fx.wash_g), fx.dub_g = fm_flush(fx.dub_g), fx.frz_g = fm_flush(fx.frz_g), fx.ret_lift = fm_flush(fx.ret_lift);

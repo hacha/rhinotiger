@@ -144,7 +144,7 @@ They are not saved (see 10. Saving).
 | GROOVE | The shape of the bass. |
 | KICK, BASS, PERC, EVENTS, ATMOS, LINE | The type of that part, one of five or six. The new type begins from the part's next note. |
 | LINE SEQ | The line's style: AUTO, SPARSE or RIFF. |
-| LINE 2, LINE 2 SOUND | The type of the line's second voice, B: SAME (A's type, following it) or one of the line's six. |
+| LINE 2, LINE 2 SOUND | The type of the line's second voice, B: SAME (A's type, following it) or one of the line's nine. |
 | MIX | The type of the track TRACK has chosen. |
 | ECHO | The kind of echo. |
 | BREAK, BUILD, AUTO, GLOBAL | Nothing. |
@@ -458,6 +458,9 @@ ALGORITHM picks the type.
 | REED | Buzzes steadily, with a bite that does not fall. |
 | BEND | Drops into each note from a fifth or so above, rubbery. |
 | CRUSH | Breaks the sound into coarse steps, a broken machine. |
+| PLUCK | The level falls away right after each note strikes (DECAY sets how fast), and the tone falls quicker and harder: a plucked string, each note standing on its own. |
+| YOI | The tone swells in over the first part of each note, then falls slowly: the vocal "yoi" of dark and forest psytrance. |
+| TWIN | A bright saw lead that holds its brightness instead of squelching, on two voices a little under and over the note, one leaning left and one right: they beat against each other, wide. Its notes are a little longer. |
 
 Hold LFO on this page and the phrase is drawn anew from the next bar. The message is `NEW PHRASE`. BITE, DECAY, LENGTH and DRIVE act on the second voice too (see 5.13).
 
@@ -528,6 +531,9 @@ B is played with the line's own FM voice, the same as A, so the two sound like o
 | REED | Buzzes steadily, with a bite that does not fall. |
 | BEND | Drops into each note from a fifth or so above, rubbery. |
 | CRUSH | Breaks the sound into coarse steps, a broken machine. |
+| PLUCK | The level falls away right after each note strikes (DECAY sets how fast), and the tone falls quicker and harder: a plucked string, each note standing on its own. |
+| YOI | The tone swells in over the first part of each note, then falls slowly: the vocal "yoi" of dark and forest psytrance. |
+| TWIN | A bright saw lead that holds its brightness instead of squelching, on two voices a little under and over the note, one leaning left and one right: they beat against each other, wide. Its notes are a little longer. |
 
 BITE, DECAY, LENGTH and DRIVE on LINE act on B as on A, and so does the riff's slow tone breath (see 5.12). Held notes (HOLD) are A's only. B's sound is moved from A's on LINE 2 SOUND (see 5.14). DENSITY, MUTATE, RANGE and SLIDE on
 LINE SEQ change A's phrase, and B follows at once. In a break B stays as A does, softer. If the audio is overloaded and the
