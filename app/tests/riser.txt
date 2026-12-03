@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 hacha
+# RISER (C#5, b8) and DOWN (D#5, b9), LONG's two to its left: held, a white key pressed sounds once, on the next
+# sixteenth. RISER rises an octave and a half and swells to the next bar (two beats or less to it: the one after),
+# gone on it; DOWN is drawn out (1.5 to 2.5 s) and sinks. Recorded (build/host/riser.wav) to listen to: SIREN, DIVE,
+# BELL risen; DIVE, SIREN, BELL sunk.
+# COLD SIGNAL, 152: a beat is 0.39 s, a bar 1.58 s; a riser 0.8 to 2.4 s.
+wait 2400   # the logo
+jack in
+wav riser.wav
+wait 6000
+# RISER held: the rhythm's key, no rhythm
+key b8 down 90
+wait 100
+expect rhythm 20
+expect ev_long 0
+# SIREN (C4) tapped: once, to the bar it lands on, though let go
+tapkey w4
+wait 300
+expect thrown_type 10
+expect ev_long 1
+expect thrown 1
+wait 2300
+expect ev_long 0
+expect thrown 1
+# DIVE (F3), held: once (held, not again: two thrown, remembered)
+key w0 down 90
+wait 300
+expect ev_long 1
+wait 2300
+expect thrown 2
+key w0 up
+expect ev_long 0
+tapkey w13
+wait 2700
+key b8 up
+wait 100
+expect rhythm -1
+# DOWN held: DIVE, then SIREN; each 1.5 s at least, gone by 2.6
+key b9 down 90
+wait 100
+expect rhythm 22
+tapkey w0
+wait 300
+expect thrown_type 6
+expect ev_long 1
+wait 1200
+expect ev_long 1
+wait 1200
+expect ev_long 0
+tapkey w4
+wait 2700
+tapkey w13
+wait 2700
+key b9 up
+wait 100
+expect rhythm -1
+wavstop

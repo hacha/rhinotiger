@@ -2079,7 +2079,7 @@ int app_expect(const char *what, int *got)
         *got = ps_stat(0);
     else if (!strcmp(what, "thrown"))        /* thrown by the keys and remembered (up to 8) */
         *got = ps_stat(1);
-    else if (!strcmp(what, "ev_long"))       /* the events sounding drawn out (LONG's) */
+    else if (!strcmp(what, "ev_long"))       /* the events sounding drawn out (LONG's, RISER's, DOWN's) */
         *got = ps_stat(30);
     else if (!strcmp(what, "thrown_type"))
         *got = ps_stat(2);

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 hacha
-# LONG (the black key C#5, b8): held, a white key pressed sounds once, on the next sixteenth, drawn out (five times as
+# LONG (the black key F#5, b10, at the right end): held, a white key pressed sounds once, on the next sixteenth, drawn out (five times as
 # long, 1.2 to 2.5 s) and to its end; held, not again; another white key cuts it. Recorded (build/host/long.wav) to
 # listen to: DIVE, SIREN, LASER and BELL drawn out, then the same short.
 wait 2400   # the logo
@@ -8,9 +8,9 @@ jack in
 wav long.wav
 wait 6000
 # LONG held: the rhythm's key, no rhythm
-key b8 down 90
+key b10 down 90
 wait 100
-expect rhythm 20
+expect rhythm 25
 expect ev_long 0
 # DIVE (F3) pressed and held: once, drawn out; held a second and a half, not again
 key w0 down 90
@@ -42,7 +42,7 @@ expect thrown_type 19
 expect ev_long 1
 wait 2800
 # LONG let go: the white keys thrown on the sixteenths again, short
-key b8 up
+key b10 up
 wait 100
 expect rhythm -1
 tapkey w0

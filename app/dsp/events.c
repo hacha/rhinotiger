@@ -45,7 +45,8 @@ typedef struct {
     uint8_t var;                       /* a small, fixed variation (pan, length) */
     uint8_t snd;                       /* a white key's sound (1..16, KEY_SOUND; 0: the type's) */
     uint8_t cyc;                       /* a held key's repeat (1..: its sound turning; 0: none) */
-    uint8_t lng;                       /* LONG's: the key's sound drawn out (ev_voice_go), once */
+    uint8_t lng;                       /* the right end's three, once (ev_voice_go): 1 LONG, drawn out; 2 RISER, rising
+                                        * and swelling to the bar's end; 3 DOWN, sinking (0: none) */
 } recipe_t;
 
 #define EV_NVOICE 8                    /* (the places: the ones fading out too) */
@@ -62,7 +63,7 @@ typedef struct {
     float level;
     float hx;                          /* SHARD: the sample held, */
     uint8_t hold, hc;                  /* for hold samples (0: none), counted */
-    uint8_t rev;                       /* GHOST: the envelope backwards */
+    uint8_t rev;                       /* GHOST: the envelope backwards (2: RISER's, landing on the bar) */
     uint8_t live;                      /* a key's, played now (not the loop's or the generator's): the next cuts it
                                         * (2: AUTO PLAY's, so among themselves) */
     float ck;                          /* cut: it ends at this t, fading the last 15 ms (0: not cut) */
@@ -122,6 +123,7 @@ typedef struct {
     int16_t i;                         /* its note in a run */
     recipe_t r;
     float f, bite, level;              /* its pitch (PITCH in it), its bite, its level */
+    float land;                        /* RISER: seconds to the bar it lands on */
 } ev_cmd_t;
 #define EV_QN 16u
 static ev_cmd_t ev_q[EV_QN];           /* this piece's, so far */
@@ -202,12 +204,14 @@ static const key_sound_t KEY_SOUND[16] = {
 };
 
 /* the black keys' rhythms, F#3 to F#5, by kind and by the keys' groups: the beat's (dotted eighths, eighths, triplets);
- * the pitch moving (climbing and falling, then wandering, scattered, leaping); slower and faster; a gallop. The ticks
+ * the pitch moving (climbing and falling, then wandering, scattered, leaping); then three not rhythms, a white key
+ * once: RISER, DOWN and LONG (at the right end, the one most played). The ticks
  * between throws (24 a beat), going round, the first where the tick in the beat modulo grid is phase; a pitch step a
  * throw. Or a pattern of the bar's sixteenths (mask, bit i the i-th): where the bar is, from the next sixteenth (never
  * out of step with the groove, nothing waited for) */
-enum { PK_STEP, PK_SCATTER, PK_WANDER, PK_LEAP, PK_LONG };   /* a rhythm's pitches: a step a throw, or drawn at its
-                                                              * press; PK_LONG: no rhythm, LONG */
+enum { PK_STEP, PK_SCATTER, PK_WANDER, PK_LEAP, PK_LONG, PK_RISER, PK_DOWN };   /* a rhythm's pitches: a step a
+                                                                               * throw, or drawn at its press; from
+                                                                               * PK_LONG: no rhythm, a throw once */
 static const struct { uint8_t n; uint8_t iv[13]; uint8_t grid, phase; int8_t step; uint16_t mask; uint8_t pk; } KEY_RHYTHM[11] = {
     {1, {18}, 6, 0, 0, 0},                                   /* F#3 dotted eighths */
     {1, {12}, 12, 0, 0, 0},                                  /* G#3 eighths (on the eighths) */
@@ -217,9 +221,10 @@ static const struct { uint8_t n; uint8_t iv[13]; uint8_t grid, phase; int8_t ste
     {1, {6}, 6, 0, 0, 0, PK_WANDER},                         /* F#4 WANDER: sixteenths, a step or two along the scale */
     {1, {6}, 6, 0, 0, 0, PK_SCATTER},                        /* G#4 SCATTER: sixteenths, anywhere in an octave */
     {1, {12}, 12, 0, 0, 0, PK_LEAP},                         /* A#4 LEAP: eighths, the root, the fifth, octaves */
-    {1, {6}, 6, 0, 0, 0, PK_LONG},                           /* C#5 LONG: a white key pressed, once, drawn out */
-    {1, {3}, 3, 0, 0, 0},                                    /* D#5 FASTER: thirty-seconds (twice the sixteenths) */
-    {0, {0}, 6, 0, 0, 0xDDDDu},                              /* F#5 GALLOP: x.xx a beat */
+    {1, {6}, 6, 0, 0, 0, PK_RISER},                          /* C#5 RISER: once, rising, swelling to the next bar */
+    {1, {6}, 6, 0, 0, 0, PK_DOWN},                           /* D#5 DOWN: once, sinking (a tape stopping) */
+    {1, {6}, 6, 0, 0, 0, PK_LONG},                           /* F#5 LONG: a white key pressed, once, drawn out (at
+                                                              * the right end, the one most played) */
 };
 
 static int key_white(int k)            /* the white keys' index (k white) */
@@ -270,6 +275,12 @@ static void ev_voice(const recipe_t *r, int i, float bite, float level)   /* a v
     c->f = note_hz(r->note + par[P_EV_PITCH]);   /* (PITCH: semitones) */
     c->bite = bite;
     c->level = level;
+    if (r->lng == 2u) {                /* RISER: to the next bar (two beats or less to it: the one after) */
+        uint32_t left = TPBAR - s.tick % TPBAR;
+        if (left <= 2u * TPB)
+            left += TPBAR;
+        c->land = (float)left * s.tick_len / PS_SR;
+    }
     ev.fired++;
 }
 static void ev_cut(int live)           /* the sounding ones of live's (1: a key's; 2: AUTO PLAY's) cut: queued */
@@ -370,7 +381,7 @@ static void ev_voice_go(const ev_cmd_t *c)   /* (the job's) */
         v->pan0 *= ks->cross ? 1.0f : 0.5f;
         v->pan1 = ks->cross ? -v->pan0 : v->pan0;
         v->level *= ks->level;
-        if (r->lng) {                  /* LONG: drawn out, five times (1.2 .. 2.5 s), its glide and decay with it */
+        if (r->lng == 1u) {            /* LONG: drawn out, five times (1.2 .. 2.5 s), its glide and decay with it */
             float k = fm_clampf(5.0f * v->dur, 1.2f, 2.5f) / v->dur;
             v->dur *= k;
             v->tau *= k;
@@ -432,6 +443,23 @@ static void ev_voice_go(const ev_cmd_t *c)   /* (the job's) */
         v->tau *= 2.0f;
         v->level *= EV_GAIN_RATCHET;
         break;
+    }
+    if (r->lng == 2u) {                /* RISER: up an octave and a half, slow then fast, opening, swelling to the bar */
+        v->dur = c->land + 0.01f;      /* (its height on the bar, gone 10 ms after) */
+        v->oct = 1.5f;
+        v->glide_k = -2.5f;
+        v->idx1 = 1.6f * fm_maxf(v->idx0, v->idx1);
+        v->idx0 *= 0.4f;
+        v->rev = 2;
+    } else if (r->lng == 3u) {         /* DOWN: drawn out (1.5 .. 2.5 s), sinking two octaves and more, slow then
+                                        * plunging, closing; held till it fades */
+        float k = fm_clampf(5.0f * v->dur, 1.5f, 2.5f) / v->dur;
+        v->dur *= k;
+        v->tau = v->dur;
+        v->oct = -2.0f + 0.5f * fm_minf(v->oct, 0.0f);
+        v->glide_k = -3.0f;
+        v->idx1 = 0.4f * v->idx0;
+        v->rev = 0;                    /* (GHOST's backward: forward, sinking) */
     }
     if (r->cyc) {                      /* a held key's repeat: the sound turning through a cycle of eight */
         float p = (float)((r->cyc - 1u) % 8u) / 8.0f, sn = fm_sin_turns(p), cs = fm_sin_turns(p + 0.25f);
@@ -550,7 +578,7 @@ static void ev_phrase(uint32_t bar)    /* a phrase begins: Drift redraws a few o
 #define KEY_BLACKS 0x252A52Au             /* the black keys' bits: F#3 G#3 A#3 C#4 D#4 F#4 G#4 A#4 C#5 D#5 F#5 */
 
 static void key_throw(int k, int stepped, int lng)   /* key k's sound now (its cycle on; stepped: semitones, a
-                                                     * climbing rhythm; lng: LONG's, drawn out, no cycle) */
+                                                     * climbing rhythm; lng: LONG's, RISER's, DOWN's, no cycle) */
 {
     recipe_t r = key_recipe(k);
     float bite = 0.5f * (float)ev.vel[k] / 127.0f + (float)ev.press[k] / 127.0f;
@@ -654,14 +682,14 @@ static void ev_step(const world_t *w, uint32_t t, uint32_t bar, uint32_t pos16, 
                 ps_ui.hits[HIT_EVENT]++;
             }
     }
-    if (ev.rk >= 0 && KEY_RHYTHM[key_blacki(ev.rk)].pk == PK_LONG) {   /* LONG: the newly pressed, once, on the next
-                                                                     * sixteenth (held: not again) */
+    if (ev.rk >= 0 && KEY_RHYTHM[key_blacki(ev.rk)].pk >= PK_LONG) {   /* LONG, RISER, DOWN: the newly pressed, once,
+                                                                     * on the next sixteenth (held: not again) */
         ev.rstart = 0;
         if (t % 6u == 0u) {
             k = key_mono(ev.pending & ~KEY_BLACKS);
             ev.pending = 0;
             if (k >= 0)
-                key_throw(k, 0, 1);
+                key_throw(k, 0, 1 + KEY_RHYTHM[key_blacki(ev.rk)].pk - PK_LONG);
         }
     } else if (ev.rk >= 0 && KEY_RHYTHM[key_blacki(ev.rk)].mask) {   /* a pattern's: on its sixteenths of the bar */
         ev.rstart = 0;
@@ -761,7 +789,7 @@ static float ev_highpass(int ch, float x)   /* ~180 Hz, 12 dB an octave: the eve
 static void ev_ctl(evoice_t *v, float t, float dt, float wide, float law, float cross)
 {
     float u = t < v->dur ? t / v->dur : 1.0f, g, f, lfo = 0.0f, amp, pan, p1;
-    g = v->glide_k > 0.0f ? (1.0f - fm_expf(-v->glide_k * u)) / (1.0f - fm_expf(-v->glide_k)) : u;
+    g = v->glide_k != 0.0f ? (1.0f - fm_expf(-v->glide_k * u)) / (1.0f - fm_expf(-v->glide_k)) : u;
     f = v->f0 * fm_exp2f(v->oct * g);
     if (v->lfo_hz > 0.0f) {            /* (its phase from the start: the rate is fixed) */
         float ph = v->lfo_hz * t;
@@ -772,7 +800,10 @@ static void ev_ctl(evoice_t *v, float t, float dt, float wide, float law, float 
         f = 16000.0f;
     v->fi1 = f * dt;
     v->ix1 = (v->idx0 + (v->idx1 - v->idx0) * u + v->lfo_idx * lfo) * 0.159155f;
-    if (v->rev)                        /* GHOST: swelling, cut at its height (~6% of it) */
+    if (v->rev == 2u) {                /* RISER: swelling, at its height on the bar, gone 10 ms after */
+        float h = t / (v->dur - 0.01f);
+        amp = (h < 1.0f ? h * h * h : fm_maxf(v->dur - t, 0.0f) / 0.01f) * v->level * 0.28f;
+    } else if (v->rev)                 /* GHOST: swelling, cut at its height (~6% of it) */
         amp = u * u * (u < 0.94f ? 1.0f : (1.0f - u) / 0.06f) * v->level * 0.28f;
     else
         amp = (t < 0.001f ? t / 0.001f : 1.0f) * fm_expf(-t / v->tau) * (1.0f - u * u) * v->level * 0.28f;

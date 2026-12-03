@@ -137,12 +137,12 @@ tapkey w7
 wait 120
 shot screen-thrown.png
 wait 1500
-key b10 down 90
+key b6 down 90
 key w5 down 90
 wait 700
 shot screen-rhythm.png
 key w5 up
-key b10 up
+key b6 up
 wait 400
 # REC: the keys' two bars (tapped: from the next bar)
 tap REC

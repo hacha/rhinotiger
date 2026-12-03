@@ -654,14 +654,13 @@ turning a little each time round. One sound plays at a time: press another key a
 What you throw is remembered, and now and then the music's own events take it up.
 With ALGORITHM on the EVENTS page you change the type of all of them (see 5.9).
 
-**The black keys.** There are 11, ten of them rhythms. Hold one and it becomes a rhythm: the white key held with it throws on its
-beats instead of on every sixteenth. The eighths, the triplets and the thirty-seconds fall on their own places in the beat, and GALLOP
-on its own places in the bar.
+**The black keys.** There are 11. The first eight are rhythms: hold one and the white key held with it throws on its
+beats instead of on every sixteenth. The eighths and the triplets fall on their own places in the beat.
 WANDER, SCATTER and LEAP move the pitch: each time you press one, it makes up a new run of notes, and plays it again
 every bar for as long as you hold it. Held alone, it makes no sound. Let go and the sixteenths come back. The name of the rhythm shows to the left
 of the event's name.
 
-![A black key held with a white key: GALLOP and ZAP at the lower right](img/screen-rhythm.png "GALLOP, with ZAP")
+![A black key held with a white key: SCATTER and ZAP at the lower right](img/screen-rhythm.png "SCATTER, with ZAP")
 
 | Black key | Rhythm |
 | --- | --- |
@@ -673,11 +672,19 @@ of the event's name.
 | 6 | WANDER: sixteenths, stepping up and down the scale |
 | 7 | SCATTER: sixteenths, jumping anywhere within an octave |
 | 8 | LEAP: eighths, leaping between the root, the fifth and the octaves |
-| 9 | LONG: not a rhythm (see below) |
-| 10 | FASTER: thirty-seconds, twice as fast as the sixteenths |
-| 11 | GALLOP: x.xx on each beat |
+| 9 | RISER: not a rhythm (see below) |
+| 10 | DOWN: not a rhythm (see below) |
+| 11 | LONG: not a rhythm (see below) |
 
-**LONG.** Black key 9 is not a rhythm. Hold it and press a white key: its sound plays once, on the next sixteenth, drawn out to about five times as long (1.2 to 2.5 seconds), its pitch glide and decay stretched with it. DIVE becomes a long dive, SIREN a siren across the bar, BELL a long ring. It plays to its end even if you let go of the white key, and holding the key does not repeat it. Press another white key while LONG is held and it cuts the one sounding and plays the new one, drawn out. Let go of LONG and the white keys throw on the sixteenths again. REC takes LONG's throws too, and they replay drawn out.
+The last three, at the right end, are not rhythms: each plays the white key's sound once, changed.
+
+**LONG.** Black key 11, at the right end. Hold it and press a white key: its sound plays once, on the next sixteenth, drawn out to about five times as long (1.2 to 2.5 seconds), its pitch glide and decay stretched with it. DIVE becomes a long dive, SIREN a siren across the bar, BELL a long ring. It plays to its end even if you let go of the white key, and holding the key does not repeat it. Press another white key while LONG is held and it cuts the one sounding and plays the new one, drawn out. Let go of LONG and the white keys throw on the sixteenths again. REC takes LONG's throws too, and they replay drawn out.
+
+**RISER.** Black key 9. Hold it and press a white key: its sound plays once, from the next sixteenth, rising an octave and a half, slowly at first and then faster, opening up and swelling, to its loudest on the next bar's first beat, where it stops. With two beats or less to that bar, it goes on to the bar after. Use it to lead into a drop or the next part.
+
+**DOWN.** Black key 10. Hold it and press a white key: its sound plays once, drawn out (1.5 to 2.5 seconds), sinking two octaves or more, slowly at first and then plunging, like a tape stopping, and darkening as it goes. DIVE sinks deepest.
+
+RISER and DOWN go like LONG otherwise: to their end though you let go, not again while held, the next white key cutting the one sounding, and REC taking them.
 
 **OCT− and OCT+** move the octave of all of it, from one octave down to two up. The header says OCTAVE and the
 number.
