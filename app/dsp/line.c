@@ -19,7 +19,7 @@
  * pedals, wider jumps (an octave and more), some of them down, more accents, a 32nd's double now and then at a
  * cell's end. Hold: now and then a note held, an eighth (or a dotted one), over the step after it, among the
  * sixteenths (where in the two bars: the phrase's, not the cell's; the jumps the more; a slide out of one now and
- * then): 0 none; 100 a third of the jumps, a sixth of the pedals (a quarter of the notes or so), the cell going on under them as it was. Its tone
+ * then): 0 none; 50 a sixth of the jumps, half that of the pedals; 100 seven of ten of the jumps, half of the pedals (about half of the notes), the cell going on under them as it was. Its tone
  * breathes over 16 bars (the modulation opening and closing), the jumps brighter than the pedal. AUTO: the line or
  * the riff each phrase (8 bars), never both, with LINE SEQ's knobs its own (Riff: how often the riff; Swap: how
  * often a phrase turns to the other; Density and Mutate: both's, less or more), whichever plays.
@@ -203,11 +203,13 @@ static int rf_cell_on(uint32_t k)      /* the cell's step k on (Density: at 50 n
 {
     return (float)ln.rf_on[k] < 1000.0f * fm_minf(0.92f * ln_par(P_RF_DENSITY, P_LA_DENSITY) / 50.0f, 1.0f);
 }
-static int rf_holds(uint32_t i)        /* the phrase's step i held (Hold's share: 100, a third of the jumps; a pedal
-                                        * half as likely) */
+static int rf_holds(uint32_t i)        /* the phrase's step i held. Hold's share of the jumps: up to 50 slowly (50: 17
+                                        * of 100), then faster, to 70 at 100; a pedal's half of it up to 50, then
+                                        * closing on it, seven tenths at 100 (49 of 100) */
 {
-    float h = (float)par[P_RF_HOLD] / 100.0f;
-    return (float)ln.rf_rh[i] < 35.0f * h * (rf_ped(rf_k(i)) ? 0.5f : 1.0f);
+    float h = (float)par[P_RF_HOLD] / 100.0f, up = h > 0.5f ? 2.0f * (h - 0.5f) : 0.0f,
+          j = h <= 0.5f ? 35.0f * h : 17.5f + 52.5f * up;
+    return (float)ln.rf_rh[i] < j * (rf_ped(rf_k(i)) ? 0.5f + 0.2f * up : 1.0f);
 }
 static int rf_lay(uint32_t i, uint32_t *start, uint32_t *len)   /* the riff's step i: a note begins (1), or not (a rest,
                                                                  * or a held note's: start, len); from the phrase's

@@ -2079,6 +2079,8 @@ int app_expect(const char *what, int *got)
         *got = ps_stat(0);
     else if (!strcmp(what, "thrown"))        /* thrown by the keys and remembered (up to 8) */
         *got = ps_stat(1);
+    else if (!strcmp(what, "ev_long"))       /* the events sounding drawn out (LONG's) */
+        *got = ps_stat(30);
     else if (!strcmp(what, "thrown_type"))
         *got = ps_stat(2);
     else if (!strncmp(what, "meter", 5))     /* meterN: part N's peak, held (psy.h), 0..255 */

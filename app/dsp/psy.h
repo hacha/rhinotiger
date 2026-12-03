@@ -232,7 +232,7 @@ int ps_stat(int which);                /* 0 events begun, 1 thrown and remembere
                                         * steps both voices sound on now, 19 A's steps on as B's way lets them; 20 the
                                         * line a riff now (LINE SEQ's STYLE), 21 its steps on jumping off the pedal, 22
                                         * its steps on doubled (32nds), 23 its style now (1 SPARSE, 2 RIFF), 24 the riff's
-                                        * held notes */
+                                        * held notes; 30 the events sounding drawn out (LONG's) */
 const char *ps_event_name(int type);
 int ps_rhythm(void);                   /* the black key held whose rhythm the white keys throw on (-1: none) */
 void ps_rec(int on);                   /* REC: tapped (1), a take of the keys from the next bar, four bars at most (again

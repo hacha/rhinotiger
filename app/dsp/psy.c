@@ -1098,6 +1098,12 @@ int ps_stat(int which)
     const world_t *w = &W[world];
     int r = 0;
     uint32_t i;
+    if (which == 30) {                 /* the events sounding drawn out (LONG's: a second or more) */
+        int k;
+        for (k = 0; k < EV_NVOICE; k++)
+            r += ev.v[k].t >= 0.0f && ev.v[k].dur >= 1.0f;
+        return r;
+    }
     if (which == 7)
         return fx.out;
     if (which == 8)
@@ -1145,7 +1151,7 @@ const char *ps_event_name(int type)
 int ps_rhythm(void) { return ev.rk; }
 const char *ps_rhythm_name(int k)
 {
-    static const char *const N[11] = {"3/16", "1/8", "1/8T", "CLIMB", "FALL", "WANDER", "SCATTER", "LEAP", "SLOWER",
+    static const char *const N[11] = {"3/16", "1/8", "1/8T", "CLIMB", "FALL", "WANDER", "SCATTER", "LEAP", "LONG",
                                       "FASTER", "GALLOP"};
     return k >= 0 && k < 27 && key_black(k) ? N[key_blacki(k)] : "";
 }

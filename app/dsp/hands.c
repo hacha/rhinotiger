@@ -116,6 +116,7 @@ static void ag_throw(uint32_t snd, int semi, float bite, uint32_t i)   /* a whit
     r.run = RUN_ONE;
     r.var = (uint8_t)(snd * 37u + i * 11u);
     r.cyc = (uint8_t)(1u + i % 8u);
+    r.lng = 0;
     ev_cut(2);                         /* (its own before it) */
     ev.live_next = 2;
     ev_start(&r, bite, 0.85f);

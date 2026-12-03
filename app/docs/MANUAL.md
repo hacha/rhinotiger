@@ -490,7 +490,7 @@ ALGORITHM picks the line's style. The types of the voice are on LINE.
 - DENSITY (default 50): how many of the cell's steps sound. At 50 nearly all, a rest or so in a cell; at 100 all.
 - MUTATE (default 50): every four bars a step of the melody, or the note of a jump, moves. The rhythm stays.
 - JUMP (default 50): how it jumps. Low, more of the pedal note and near jumps (the octave, a second, the fifth), with the melody narrow. High, fewer pedals and wider jumps, an octave and more, some of them down, more accents, and now and then a 32nd double at the end of a cell.
-- HOLD (default 30): now and then a note is held, an eighth or a dotted eighth, among the sixteenths, and the cell goes on under it as it was. At 0 none; at 100 about a quarter of the notes. The jumps are held more than the pedal. Held notes are A's only.
+- HOLD (default 30): now and then a note is held, an eighth or a dotted eighth, among the sixteenths, and the cell goes on under it as it was. At 0 none; up to 50 it grows slowly (at 50 about one note in eight), then faster: at 100 about half of the notes. The jumps are held more than the pedal, but past 50 the pedal catches up. Held notes are A's only.
 
 On a riff the tone breathes slowly, over 16 bars, the modulation opening and closing, the jumps brighter than the pedal. B has this breath too.
 
@@ -654,9 +654,9 @@ turning a little each time round. One sound plays at a time: press another key a
 What you throw is remembered, and now and then the music's own events take it up.
 With ALGORITHM on the EVENTS page you change the type of all of them (see 5.9).
 
-**The black keys.** There are 11. Hold one and it becomes a rhythm: the white key held with it throws on its
+**The black keys.** There are 11, ten of them rhythms. Hold one and it becomes a rhythm: the white key held with it throws on its
 beats instead of on every sixteenth. The eighths, the triplets and the thirty-seconds fall on their own places in the beat, and GALLOP
-and SLOWER on their own places in the bar.
+on its own places in the bar.
 WANDER, SCATTER and LEAP move the pitch: each time you press one, it makes up a new run of notes, and plays it again
 every bar for as long as you hold it. Held alone, it makes no sound. Let go and the sixteenths come back. The name of the rhythm shows to the left
 of the event's name.
@@ -673,9 +673,11 @@ of the event's name.
 | 6 | WANDER: sixteenths, stepping up and down the scale |
 | 7 | SCATTER: sixteenths, jumping anywhere within an octave |
 | 8 | LEAP: eighths, leaping between the root, the fifth and the octaves |
-| 9 | SLOWER: quarters, once a beat |
+| 9 | LONG: not a rhythm (see below) |
 | 10 | FASTER: thirty-seconds, twice as fast as the sixteenths |
 | 11 | GALLOP: x.xx on each beat |
+
+**LONG.** Black key 9 is not a rhythm. Hold it and press a white key: its sound plays once, on the next sixteenth, drawn out to about five times as long (1.2 to 2.5 seconds), its pitch glide and decay stretched with it. DIVE becomes a long dive, SIREN a siren across the bar, BELL a long ring. It plays to its end even if you let go of the white key, and holding the key does not repeat it. Press another white key while LONG is held and it cuts the one sounding and plays the new one, drawn out. Let go of LONG and the white keys throw on the sixteenths again. REC takes LONG's throws too, and they replay drawn out.
 
 **OCT− and OCT+** move the octave of all of it, from one octave down to two up. The header says OCTAVE and the
 number.
