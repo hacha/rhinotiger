@@ -22,7 +22,7 @@ it: back it up first.
 | SEQ | BREAK (Breaks, Length, Gap, Morph); again: BUILD (type, ending, length); again: AUTO (AUTO PLAY, Minutes, Seed, Perform) |
 | SEL | KICK (Tune, Drive, Punch, Decay); again: BASS (Bite, Decay, Length, Drive) |
 | ENV | PERC (Hats, Open, Clap, Tone); again: EVENTS (Density, Runs, Pitch, Spread) |
-| LFO | LINE (Bite, Decay, Length, Drive); again: LINE SEQ (Density, Mutate, Range, Slide); again: LINE 2 (Mode, Level, Octave, Density); again: ATMOS (Colour, Air, Motion, Depth). Held on LINE, LINE SEQ or LINE 2: the phrase is drawn anew |
+| LFO | LINE (Bite, Decay, Length, Drive); again: LINE SEQ (on AUTO: Riff, Swap, Density, Mutate; the sparse line and the riff have knobs of their own); again: LINE 2 (Mode, Level, Octave, Density); again: ATMOS (Colour, Air, Motion, Depth). Held on LINE, LINE SEQ or LINE 2: the phrase is drawn anew |
 | EDIT | MIX: a part's Level, Send and Mute |
 | FX | ECHO (Feedback, Tone, Time, Level); the keys play the effects |
 | GLO | GLOBAL (Lights, Theme, CPU); SAVE here keeps everything, held: the defaults |
@@ -34,7 +34,7 @@ it: back it up first.
 | ARP | calls a build, then the drop |
 | REC | takes what the keys throw into a loop of up to four bars, from the next bar; held: clears it |
 | OCT- / OCT+ | the octave of the keys' sounds, from one down to two up |
-| Keys | the 16 white keys throw one sound each; a black key held with one turns it into a rhythm (eighths, triplets, gallop, scatter, climb, fall...) |
+| Keys | the 16 white keys throw one sound each; a black key held with one turns it into a rhythm (eighths, triplets, climb, fall, scatter...), or, the three at the right end, plays it once: rising to the next bar (RISER), sinking (DOWN), drawn out (LONG) |
 | Keys on ECHO | the white keys are sixteen effects while held (repeats, filters, wash, dub, freeze, reverse, tape, riser, stairs, gate); the black keys mute the six parts, fill, half time, gap, kick and bass out, all back |
 
 Every button glows dim; the one whose page shows is lit.

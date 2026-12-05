@@ -205,25 +205,23 @@ static const key_sound_t KEY_SOUND[16] = {
 
 /* the black keys' rhythms, F#3 to F#5, by kind and by the keys' groups: the beat's (dotted eighths, eighths, triplets);
  * the pitch moving (climbing and falling, then wandering, scattered, leaping); then three not rhythms, a white key
- * once: RISER, DOWN and LONG (at the right end, the one most played). The ticks
- * between throws (24 a beat), going round, the first where the tick in the beat modulo grid is phase; a pitch step a
- * throw. Or a pattern of the bar's sixteenths (mask, bit i the i-th): where the bar is, from the next sixteenth (never
- * out of step with the groove, nothing waited for) */
+ * once: RISER, DOWN and LONG (at the right end, the one most played). The ticks between throws (24 a beat), the
+ * first on the beat's grid; a pitch step a throw */
 enum { PK_STEP, PK_SCATTER, PK_WANDER, PK_LEAP, PK_LONG, PK_RISER, PK_DOWN };   /* a rhythm's pitches: a step a
                                                                                * throw, or drawn at its press; from
                                                                                * PK_LONG: no rhythm, a throw once */
-static const struct { uint8_t n; uint8_t iv[13]; uint8_t grid, phase; int8_t step; uint16_t mask; uint8_t pk; } KEY_RHYTHM[11] = {
-    {1, {18}, 6, 0, 0, 0},                                   /* F#3 dotted eighths */
-    {1, {12}, 12, 0, 0, 0},                                  /* G#3 eighths (on the eighths) */
-    {1, {8}, 8, 0, 0, 0},                                    /* A#3 eighth triplets (on theirs) */
-    {1, {6}, 6, 0, 3, 0},                                    /* C#4 CLIMB: sixteenths climbing (a minor third each, eight) */
-    {1, {6}, 6, 0, -3, 0},                                   /* D#4 FALL: sixteenths falling */
-    {1, {6}, 6, 0, 0, 0, PK_WANDER},                         /* F#4 WANDER: sixteenths, a step or two along the scale */
-    {1, {6}, 6, 0, 0, 0, PK_SCATTER},                        /* G#4 SCATTER: sixteenths, anywhere in an octave */
-    {1, {12}, 12, 0, 0, 0, PK_LEAP},                         /* A#4 LEAP: eighths, the root, the fifth, octaves */
-    {1, {6}, 6, 0, 0, 0, PK_RISER},                          /* C#5 RISER: once, rising, swelling to the next bar */
-    {1, {6}, 6, 0, 0, 0, PK_DOWN},                           /* D#5 DOWN: once, sinking (a tape stopping) */
-    {1, {6}, 6, 0, 0, 0, PK_LONG},                           /* F#5 LONG: a white key pressed, once, drawn out (at
+static const struct { uint8_t iv, grid; int8_t step; uint8_t pk; } KEY_RHYTHM[11] = {
+    {18, 6, 0},                                              /* F#3 dotted eighths */
+    {12, 12, 0},                                             /* G#3 eighths (on the eighths) */
+    {8, 8, 0},                                               /* A#3 eighth triplets (on theirs) */
+    {6, 6, 3},                                               /* C#4 CLIMB: sixteenths climbing (a minor third each, eight) */
+    {6, 6, -3},                                              /* D#4 FALL: sixteenths falling */
+    {6, 6, 0, PK_WANDER},                                    /* F#4 WANDER: sixteenths, a step or two along the scale */
+    {6, 6, 0, PK_SCATTER},                                   /* G#4 SCATTER: sixteenths, anywhere in an octave */
+    {12, 12, 0, PK_LEAP},                                    /* A#4 LEAP: eighths, the root, the fifth, octaves */
+    {6, 6, 0, PK_RISER},                                     /* C#5 RISER: once, rising, swelling to the next bar */
+    {6, 6, 0, PK_DOWN},                                      /* D#5 DOWN: once, sinking (a tape stopping) */
+    {6, 6, 0, PK_LONG},                                      /* F#5 LONG: a white key pressed, once, drawn out (at
                                                               * the right end, the one most played) */
 };
 
@@ -691,16 +689,7 @@ static void ev_step(const world_t *w, uint32_t t, uint32_t bar, uint32_t pos16, 
             if (k >= 0)
                 key_throw(k, 0, 1 + KEY_RHYTHM[key_blacki(ev.rk)].pk - PK_LONG);
         }
-    } else if (ev.rk >= 0 && KEY_RHYTHM[key_blacki(ev.rk)].mask) {   /* a pattern's: on its sixteenths of the bar */
-        ev.rstart = 0;
-        if (t % 6u == 0u && (KEY_RHYTHM[key_blacki(ev.rk)].mask >> (pos16 % 16u) & 1u)) {
-            k = key_mono((ev.down | ev.pending) & ~KEY_BLACKS);
-            ev.pending = 0;
-            if (k >= 0)
-                key_throw(k, 0, 0);
-            ev.ri++;
-        }
-    } else if (ev.rk >= 0 && !(ev.rstart && t % KEY_RHYTHM[key_blacki(ev.rk)].grid != KEY_RHYTHM[key_blacki(ev.rk)].phase) &&
+    } else if (ev.rk >= 0 && !(ev.rstart && t % KEY_RHYTHM[key_blacki(ev.rk)].grid != 0u) &&
         (ev.rstart || --ev.rwait == 0u)) {   /* a rhythm's beat (its first on its grid) */
         int b = key_blacki(ev.rk), stepped = KEY_RHYTHM[b].pk == PK_STEP ? (int)(ev.ri % 8u) * (int)KEY_RHYTHM[b].step
                                             : ev.rseq[ev.ri % (KEY_RHYTHM[b].pk == PK_LEAP ? 8u : 16u)];
@@ -709,7 +698,7 @@ static void ev_step(const world_t *w, uint32_t t, uint32_t bar, uint32_t pos16, 
         ev.pending = 0;                /* (the white keys wait for its beats) */
         if (k >= 0)                    /* (none held: its beats go by unheard) */
             key_throw(k, stepped, 0);
-        ev.rwait = KEY_RHYTHM[b].iv[ev.ri % KEY_RHYTHM[b].n];
+        ev.rwait = KEY_RHYTHM[b].iv;
         ev.ri++;
     }
     if (t % 6u)

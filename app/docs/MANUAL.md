@@ -142,7 +142,7 @@ They are not saved (see 10. Saving).
 | --- | --- |
 | MAIN | Turns the kit. Turn it forward and one or a few of the sounding parts take another type from the next bar; the more you turn within a bar, the more parts change, up to three. Turn it back for the kit before, up to eight steps. |
 | GROOVE | The shape of the bass. |
-| KICK, BASS, PERC, EVENTS, ATMOS, LINE | The type of that part, one of five or six. The new type begins from the part's next note. |
+| KICK, BASS, PERC, EVENTS, ATMOS, LINE | The type of that part, one of five or six (LINE: nine). The new type begins from the part's next note. |
 | LINE SEQ | The line's style: AUTO, SPARSE or RIFF. |
 | LINE 2, LINE 2 SOUND | The type of the line's second voice, B: SAME (A's type, following it) or one of the line's nine. |
 | MIX | The type of the track TRACK has chosen. |
