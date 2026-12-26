@@ -29,10 +29,10 @@
  *   RATCHET chopped on and off 20..30 times a second, longer: a machine's teeth */
 /* the types' levels, matched to ALIVE's by the RMS of the events alone (LIQUID's last longer, SHARD's are brighter: a
  * little over and under it). SHARD's steps are its sound: tools/clicks.py counts them. */
-#define EV_GAIN_METAL 0.72f
+#define EV_GAIN_METAL 0.65f
 #define EV_GAIN_LIQUID 0.85f
 #define EV_GAIN_SHARD 1.0f
-#define EV_GAIN_GHOST 1.0f
+#define EV_GAIN_GHOST 0.75f
 #define EV_GAIN_RATCHET 1.0f
 
 enum { EV_DIVE, EV_GROWL, EV_ZAP, EV_GURGLE, EV_CHIRP, EV_LASER, EV_NTYPE };
@@ -70,11 +70,33 @@ typedef struct {
     float chop;                        /* RATCHET: on and off so many times a second (0: none) */
     uint8_t cn;                        /* samples to the next control point (0: one now; EV_CTL apart) */
     float cph, mph;
+    float fb, two, mfb, c3;            /* its body (EV_BODY): the modulator's feedback, the second carrier's share; the
+                                        * modulator's last two, averaged, and the second carrier's phase */
     /* at the control rate (EV_CTL samples), the rest straight between: the pitch (as the carrier's step a sample),
      * the modulation, the gains left and right (the envelope, the level, the pan); now, and at the next point */
     float fi, ix, gl, gr, fi1, ix1, gl1, gr1;
 } evoice_t;
 #define EV_CTL 16u
+/* a sound's body: the modulator fed back (turns: a saw's edge), a second carrier 10 cents over it (its share), and the
+ * gain that keeps it as loud as without. Each its own: what these fill out has them (the low, deep ones: up to twice
+ * the bands), what they thin or leave as it was does not (and all of them so would be one sound). EVENTS' types over
+ * it: METAL and SHARD without the feedback, LIQUID half of it, SHARD one carrier */
+typedef struct { float fb, two, gain; } ev_body_t;
+static const ev_body_t EV_BODY[EV_NTYPE] = {    /* the families' own */
+    {0.12f, 0.45f, 2.15f},                                   /* DIVE */
+    {0.12f, 0.45f, 2.05f},                                   /* GROWL */
+    {0.0f, 0.0f, 1.0f},                                      /* ZAP */
+    {0.12f, 0.45f, 2.00f},                                   /* GURGLE */
+    {0.0f, 0.0f, 1.0f},                                      /* CHIRP */
+    {0.0f, 0.0f, 1.0f},                                      /* LASER */
+};
+static const ev_body_t KEY_BODY[16] = {         /* the keys' sounds (KEY_SOUND) */
+    {0.12f, 0.45f, 2.15f}, {0.12f, 0.45f, 2.05f}, {0.12f, 0.45f, 1.75f}, {0.0f, 0.0f, 1.0f},   /* DIVE GROWL CROAK SPRING */
+    {0.0f, 0.45f, 1.39f}, {0.0f, 0.0f, 1.0f}, {0.12f, 0.45f, 2.00f}, {0.05f, 0.45f, 1.47f},    /* SIREN ZAP GURGLE SQUELCH */
+    {0.0f, 0.0f, 1.0f}, {0.06f, 0.0f, 1.13f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f},          /* DROP BUZZ RATTLE CHIRP */
+    {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f},            /* LASER BELL TWEET SPARK */
+};
+#define EV_TWO 1.0058f                 /* the second carrier's step, of the first's */
 
 #define EV_LOOP 64u                    /* the generator's loop: 4 bars of sixteenths */
 #define EV_MEM 8
@@ -388,6 +410,14 @@ static void ev_voice_go(const ev_cmd_t *c)   /* (the job's) */
     v->hold = 0;
     v->rev = 0;
     v->chop = 0.0f;
+    {
+        const ev_body_t *bo = r->snd ? &KEY_BODY[(r->snd - 1u) & 15u] : &EV_BODY[r->type];
+        v->fb = c->type == 1 || c->type == 3 ? 0.0f : bo->fb * (c->type == 2 ? 0.5f : 1.0f);
+        v->two = c->type == 3 ? 0.0f : bo->two;
+        v->level *= c->type == 3 ? 1.0f : bo->gain;
+        v->mfb = 0.0f;
+        v->c3 = 0.25f;
+    }
     switch (c->type) {
     case 1:                            /* METAL */
         v->ratio += 1.41f;
@@ -548,7 +578,15 @@ static recipe_t ev_resolve(const world_t *w, uint32_t i)   /* what slot i plays 
     r.note = (int8_t)(m.root + s.lift + 36 + deg + (r.type >= EV_CHIRP ? 12 : r.type <= EV_GROWL ? -12 : 0));
     r.run = sl->run < (uint32_t)ev_runs_now(w) ? (r.type <= EV_GROWL ? RUN_ROLL : RUN_STAIRS) : RUN_ONE;
     r.var = sl->var;
-    r.snd = r.cyc = r.lng = 0;
+    r.cyc = r.lng = 0;
+    {   /* its sound: the family's own, or one of the keys' of that family (the slot's own dice): the sixteen of them in
+         * the music, not six */
+        static const uint8_t OF[EV_NTYPE][4] = {{0, 4, 0, 4}, {0, 3, 0, 3}, {0, 8, 10, 8}, {0, 5, 11, 0}, {0, 9, 14, 16},
+                                                {0, 15, 0, 15}};
+        r.snd = OF[r.type][sl->var >> 3 & 3u];
+        if (r.snd == 3u)               /* (CROAK: an octave up, over the events' high-pass) */
+            r.note = (int8_t)(r.note + 12);
+    }
     return r;
 }
 
@@ -823,16 +861,17 @@ static void ev_chunk(uint32_t m, float dt)   /* the voices' next m samples, each
         evb_l[i] = evb_r[i] = 0.0f;
     for (k = 0; k < EV_NVOICE; k++) {
         evoice_t *v = &ev.v[k];
-        float t, end, mph, cph, ratio, hx;
+        float t, end, mph, cph, ratio, hx, mfb, c3;
+        const float fb = v->fb, two = v->two;
         uint32_t cn, hc, hold;
         if (v->t < 0.0f)
             continue;
         t = v->t;
         end = v->ck > 0.0f ? fm_minf(v->dur, v->ck + 0.001f) : v->dur;
-        mph = v->mph, cph = v->cph, ratio = v->ratio, hx = v->hx;
+        mph = v->mph, cph = v->cph, ratio = v->ratio, hx = v->hx, mfb = v->mfb, c3 = v->c3;
         cn = v->cn, hc = v->hc, hold = v->hold;
         for (i = 0; i < m; i++) {
-            float x, z, a, fi, ix;
+            float x, z, a, fi, ix, mo;
             if (t >= end) {
                 t = -1.0f;
                 break;
@@ -854,7 +893,14 @@ static void ev_chunk(uint32_t m, float dt)   /* the voices' next m samples, each
             mph -= fm_floorf(mph);
             cph += fi;
             cph -= fm_floorf(cph);
-            x = fm_sin_turns(cph + ix * fm_sin_turns(mph));
+            mo = fm_sin_turns(mph + fb * mfb);
+            mfb = 0.5f * (mfb + mo);
+            x = fm_sin_turns(cph + ix * mo);
+            if (two > 0.0f) {
+                c3 += fi * EV_TWO;
+                c3 -= fm_floorf(c3);
+                x = (1.0f - two) * x + two * fm_sin_turns(c3 + ix * mo);
+            }
             if (hold) {                /* (SHARD) held in steps */
                 if (hc == 0u)
                     hx = x;
@@ -871,7 +917,7 @@ static void ev_chunk(uint32_t m, float dt)   /* the voices' next m samples, each
             cn--;
             t += dt;
         }
-        v->t = t, v->mph = mph, v->cph = cph, v->hx = hx;
+        v->t = t, v->mph = mph, v->cph = cph, v->hx = hx, v->mfb = mfb, v->c3 = c3;
         v->cn = (uint8_t)cn, v->hc = (uint8_t)hc;
     }
 }

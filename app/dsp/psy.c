@@ -302,7 +302,8 @@ static struct {
     /* the atmos */
     float a_lvl;                       /* its level now (glides between the sections) */
     float a_ph[3][2], a_mph[3];        /* the chord's notes, left and right; each note's modulator */
-    float a_m[7];                      /* the atmos's type, moving to it: AM_* */
+    float a_sw[3], a_swp[3];           /* each note's own slow swing of its modulation, and where it is in it */
+    float a_m[10];                     /* the atmos's type, moving to it: AM_* */
     float a_pg;                        /* PULSE's gate, following its pattern (~4 ms) */
     float a_genv, a_gtar;              /* GRAIN: the chord's gate now, the grain's level */
     uint32_t a_gn, a_rng, a_nz;        /* samples to the next grain, its own dice (the music's stay as they were); the
@@ -510,15 +511,18 @@ static uint32_t ntypes(int part)
  *   DRONE  the modulator on the note, deeper, darker, the notes apart: a slow beating hum
  *   GRAIN  the chord broken into grains, more air: a forest's crackle
  *   PULSE  the chord cut in time with the music, sixteenths in a pattern of the bar, brighter, less air: a pad that
- *          breathes with the groove */
-enum { AM_RATIO, AM_IDX, AM_DET, AM_LP, AM_AIR, AM_GRAIN, AM_PULSE, AM_N };
+ *          breathes with the groove
+ * Each its own body: more modulation, and each note of the chord opening and closing on its own (so that a held chord
+ * is not an organ's): PULSE, DRONE and MIST the most, GRAIN half of it, CHIME clean. */
+enum { AM_RATIO, AM_IDX, AM_DET, AM_LP, AM_AIR, AM_GRAIN, AM_PULSE, AM_BODY, AM_LEVEL, AM_SWAY, AM_N };
 static const float ATMOS_TYPE[PS_NTYPE][AM_N] = {
-    /* ratio  index  detune   lowpass  air    grain   (levels matched to MIST's: the index and the lowpass) */
-    {2.0f, 1.0f, 0.0016f, 1.0f, 1.0f, 0.0f},
-    {3.5f, 0.7f, 0.0008f, 1.6f, 0.6f, 0.0f},
-    {1.0f, 1.8f, 0.006f, 0.5f, 0.5f, 0.0f},
-    {2.0f, 1.2f, 0.0016f, 1.2f, 1.6f, 1.0f},
-    {2.0f, 1.3f, 0.003f, 1.5f, 0.4f, 0.0f, 1.0f},
+    /* ratio  index  detune   lowpass  air    grain  pulse  body   level  sway  (levels matched to MIST's: the index,
+     * the lowpass, DRONE's level) */
+    {2.0f, 1.0f, 0.0016f, 1.0f, 1.0f, 0.0f, 0.0f, 0.8f, 1.0f, 0.30f},
+    {3.5f, 0.7f, 0.0008f, 1.6f, 0.6f, 0.0f, 0.0f, 0.0f, 1.0f, 0.20f},
+    {1.0f, 1.8f, 0.006f, 0.5f, 0.5f, 0.0f, 0.0f, 0.8f, 1.2f, 0.40f},
+    {2.0f, 1.2f, 0.0016f, 1.2f, 1.6f, 1.0f, 0.0f, 0.4f, 1.0f, 0.0f},
+    {2.0f, 1.3f, 0.003f, 1.5f, 0.4f, 0.0f, 1.0f, 1.0f, 1.0f, 0.20f},
 };
 
 /* the percussion's types (ALGORITHM on the PERC page): the hats' source (moving to it) and each one's decay (taken as
@@ -2030,6 +2034,8 @@ static void atm_reset(void)            /* the atmos from nothing (ps_init; a blo
     for (k = 0; k < 3; k++) {
         s.a_ph[k][0] = s.a_ph[k][1] = s.a_mph[k] = 0.0f;
         s.a_vg[k] = 1.0f;
+        s.a_swp[k] = 0.0f;
+        s.a_sw[k] = 1.0f;
     }
     for (k = 0; k < AM_N; k++)
         s.a_m[k] = ATMOS_TYPE[s.type[PART_ATMOS]][k];
@@ -2055,7 +2061,7 @@ static void atmos_range(uint32_t which, uint32_t a, uint32_t b)
     atm_job_t *j = &atj;
     const float *tt;
     float *bl = atm_buf[which][0], *br = atm_buf[which][1], *bw = atm_buf[which][2];
-    float colour = j->colour, air = j->air, nx = j->next, f;
+    float colour = j->colour, air = j->air, nx = j->next, f, sw[3];
     uint32_t i, tick = j->tick;
     int k;
     if ((unsigned)j->type >= ntypes(PART_ATMOS))   /* (a misread on the second core kept inside the table) */
@@ -2067,6 +2073,14 @@ static void atmos_range(uint32_t which, uint32_t a, uint32_t b)
         s.a_low = fm_flush(s.a_low), s.a_band = fm_flush(s.a_band);
         j->f = 2.0f * fm_sinf(3.14159265f * (1200.0f + 900.0f * fm_sin_turns(s.a_lfo) + 1500.0f * colour) / PS_SR);
     }
+    if (a == 0u)                       /* each note's own swing: 27, 16 and 11 s round, never together */
+        for (k = 0; k < 3; k++) {
+            static const float HZ[3] = {0.037f, 0.061f, 0.089f};
+            if ((s.a_swp[k] += HZ[k] * (float)ATM_N / PS_SR) >= 1.0f)
+                s.a_swp[k] -= 1.0f;
+        }
+    for (k = 0; k < 3; k++)
+        sw[k] = 1.0f + s.a_m[AM_SWAY] * fm_sin_turns(s.a_swp[k]);
     f = j->f;
     for (i = a; i < b; i++) {
         float wob, al = 0.0f, ar = 0.0f, kk, x, n;
@@ -2098,7 +2112,8 @@ static void atmos_range(uint32_t which, uint32_t a, uint32_t b)
             float inc = j->inc[k], idx = (0.15f + 1.2f * colour) * (0.75f + 0.25f * wob) * s.a_m[AM_IDX], mo,
                   g = (s.a_vg[k] += ((k && j->shed ? 0.0f : 1.0f) - s.a_vg[k]) * 0.0012f);
             if (g > 0.0005f) {
-                mo = fm_sin_turns(s.a_mph[k]) * idx * 0.159155f;
+                s.a_sw[k] += (sw[k] - s.a_sw[k]) * 0.002f;
+                mo = fm_sin_turns(s.a_mph[k]) * idx * (1.0f + s.a_m[AM_BODY]) * s.a_sw[k] * 0.159155f;
                 al += fm_sin_turns(s.a_ph[k][0] + mo) * g;
                 ar += fm_sin_turns(s.a_ph[k][1] + mo) * g;
             }
@@ -2130,7 +2145,7 @@ static void atmos_range(uint32_t which, uint32_t a, uint32_t b)
                 s.a_gn--;
                 s.a_genv += (s.a_gtar - s.a_genv) * 0.01f;
             }
-            gate = 1.0f - g + g * s.a_genv;
+            gate = (1.0f - g + g * s.a_genv) * s.a_m[AM_LEVEL];
             if (s.a_m[AM_PULSE] > 0.0005f) {   /* PULSE: on the sixteenths of 1101 1010 1101 1011, each its first 60% */
                 uint32_t q = tick % TPBAR, st = q * 16u / TPBAR, in = q * 16u % TPBAR;
                 float on = (0xDADBu >> (15u - st) & 1u) && in < TPBAR * 6u / 10u ? 1.0f : 0.0f;
