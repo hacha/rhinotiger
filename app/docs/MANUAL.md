@@ -357,7 +357,7 @@ ALGORITHM picks the type, the bass's colour. Most drops pick another on its own;
 | Type | Sound |
 | --- | --- |
 | ROUND | Round, the original sound. |
-| BITTEN | A strong bite. |
+| BITTEN | A thick sound, with a strong bite. |
 | METAL | Metallic, the overtones off the pitch. |
 | HOLLOW | A thick sound, with a ring an octave below mixed in. |
 | SNAP | A hard click on each note, round under it. |
@@ -391,7 +391,8 @@ ALGORITHM picks the type.
 
 The events are the one-shot sounds that dark psy and hi-tech are made of: zaps, gurgles, dives, growls,
 chirps, lasers, single or in runs (a staircase of pitches, a roll). The music keeps a loop of four bars of them on the
-offbeats, and some of them change each phrase. What you throw from the keys goes in beside them (see 6. The keys).
+offbeats, and some of them change each phrase. The white keys' sounds come up in the music's events too, and what you
+throw from the keys goes in beside them (see 6. The keys).
 
 - DENSITY (default 50): how many there are.
 - RUNS (default 50): how many of them are runs, instead of single sounds.
@@ -550,7 +551,7 @@ B is played with the line's own FM voice, the same as A, so the two sound like o
 
 BITE, DECAY, LENGTH and DRIVE on LINE act on B as on A, and so does the riff's slow tone breath (see 5.12). Held notes (HOLD) are A's only. B's sound is moved from A's on LINE 2 SOUND (see 5.14). DENSITY, MUTATE, RANGE and SLIDE on
 LINE SEQ change A's phrase, and B follows at once. In a break B stays as A does, softer. If the audio is overloaded and the
-music makes itself lighter (see 5.17), B keeps playing on two cores, only without its DRIVE layer. On one core it is dropped, and its notes on the LINE lane are drawn grey while it is.
+music makes itself lighter (see 5.17), B keeps playing on two cores, without its DRIVE layer and a little thinner. On one core it is dropped, and its notes on the LINE lane are drawn grey while it is.
 
 Hold LFO on this page and the phrase is drawn anew from the next bar (`NEW PHRASE`).
 
@@ -618,7 +619,7 @@ The settings for the screen and the buttons, and the page to save from (see 10. 
 
 The second core renders ATMOS a block ahead, with no delay, and EVENTS a block behind (the one-shot sounds the generator throws, and the keys' throws too), about 5.8 ms later than on one core. If the second core cannot run, it is given up and everything runs on the first.
 
-When one audio block uses more than 90% of its time, the music goes lighter until 8 seconds after the last such block: ATMOS plays one note of its chord, EVENTS at most 3 at once (instead of 5), and there is no FLANGE. `LIGHTER` shows on the playing screen while it lasts. LINE 2 (voice B) is dropped only on one core.
+When one audio block uses more than 90% of its time, the music goes lighter until 8 seconds after the last such block: ATMOS plays one note of its chord, EVENTS at most 3 at once (instead of 5), some of LINE's and LINE 2's types sound a little thinner (their second oscillator is left out), and there is no FLANGE. `LIGHTER` shows on the playing screen while it lasts. LINE 2 (voice B) is dropped only on one core.
 
 | THEME | Colours and motion |
 | --- | --- |
