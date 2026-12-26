@@ -45,16 +45,42 @@
  *          ~10 cents under and over the note, one leaning left, one right: beating, wide; its notes a little longer */
 
 #define LN_STEPS 32u
-#define LN_GAIN_GLASS 0.72f           /* the types' levels, matched to ACID's by ear-equal RMS (tools: a render each) */
+#define LN_GAIN_ACID 1.36f            /* the types' levels, matched by ear-equal RMS to 1.3's ACID (tools: a render each) */
+#define LN_GAIN_GLASS 0.72f
 #define LN_GAIN_GROWL 1.0f
-#define LN_GAIN_REED 0.87f
-#define LN_GAIN_BEND 1.0f
+#define LN_GAIN_REED 1.38f
+#define LN_GAIN_BEND 1.40f
 #define LN_GAIN_CRUSH 0.8f
-#define LN_GAIN_PLUCK 1.2f
+#define LN_GAIN_PLUCK 1.50f
 #define LN_GAIN_YOI 1.0f
-#define LN_GAIN_TWIN 1.4f
+#define LN_GAIN_TWIN 1.30f
 #define LN_TWIN 1.0058f                /* TWIN: its carriers' spread (~10 cents a side), */
 #define LN_TWIN_W 0.35f                /* its side's width */
+/* a type's body: what keeps a note from being a beep (a modulation that falls to nothing leaves a sine, held level and
+ * cut: a toy's). Each type its own share, so that it stays itself: GLASS rings clean, REED holds, YOI opens, CRUSH
+ * keeps its steps, TWIN has its own two */
+struct ln_body {
+    float floor;                       /* the modulation that stays, of the note's height at the least */
+    float add;                         /* and more of it throughout */
+    float fb;                          /* the modulator fed back (turns): a saw's edge */
+    float two;                         /* a second carrier 8 cents over it, in the middle (0: none) */
+    float fall;                        /* the level falling with the note (0: held) */
+    float rel;                         /* its release (1/s) */
+    float lp;                          /* a resonant low-pass closing with the note, its height (0: none) */
+};
+static const struct ln_body LN_BODY[PS_NTYPE] = {
+    /* floor  add   fb     two   fall  1/release  low-pass */
+    {0.42f, 0.4f, 0.13f, 0.50f, 1.0f, 33.0f, 9.0f},    /* ACID */
+    {0.22f, 0.0f, 0.04f, 0.00f, 0.5f, 25.0f, 0.0f},    /* GLASS */
+    {0.42f, 0.2f, 0.08f, 0.00f, 0.4f, 50.0f, 0.0f},    /* GROWL */
+    {0.70f, 0.4f, 0.13f, 0.50f, 0.0f, 80.0f, 0.0f},    /* REED */
+    {0.42f, 0.4f, 0.13f, 0.50f, 0.6f, 33.0f, 14.0f},   /* BEND */
+    {0.42f, 0.3f, 0.13f, 0.00f, 0.5f, 80.0f, 0.0f},    /* CRUSH */
+    {0.25f, 0.3f, 0.13f, 0.50f, 0.0f, 33.0f, 9.0f},    /* PLUCK (its level falls already) */
+    {0.42f, 0.4f, 0.13f, 0.00f, 0.0f, 50.0f, 0.0f},    /* YOI */
+    {0.85f, 0.4f, 0.13f, 0.00f, 0.4f, 33.0f, 14.0f},   /* TWIN */
+};
+#define LN_TWO 1.0046f                 /* the second carrier's step, of the first's */
 typedef struct {                       /* a voice: A the line's own, B its answer */
     float t, gate;                     /* seconds since the note (< 0: silent), its length */
     float amp;                         /* the level, following the envelope (a new note over an old: no step) */
@@ -77,6 +103,12 @@ typedef struct {                       /* a voice: A the line's own, B its answe
     float dc, dm, dfb, dlp, dhp_a;     /* DRIVE's layer (A): its carrier's and modulator's phases, the carrier fed
                                         * back, its low-pass, its low cut's coefficient (the note's) */
     hp2_t dhp[2];
+    float mfb;                         /* its modulator's last two, averaged: fed back into it */
+    float c3, one, two;                /* the second carrier's phase (LN_BODY); the first's share, the second's */
+    float sh, sh_k;                    /* the note's shape: 1 as it strikes, falling; its step a sample */
+    float open;                        /* how far the low-pass opens (Bite) */
+    float f_lo, f_bd;                  /* the low-pass's states */
+    const struct ln_body *body;        /* its type's, taken at its start */
     uint8_t b;                         /* B (LINE 2 SOUND's Mod and Drive; A: LINE's Drive) */
     uint8_t dry;                       /* this note without DRIVE's layer (B, struck lighter on two cores) */
 } ln_voice_t;
@@ -580,7 +612,7 @@ static void ln_strike(const world_t *w, ln_voice_t *v, int type, float f, int ac
     v->ratio = w->line_ratio;
     v->wah = w->line_wah;
     v->drive = 0.0f;
-    v->gain = 1.0f;
+    v->gain = LN_GAIN_ACID;
     v->bend = 0.0f;
     v->crush = 0;
     v->pk = v->pk_k = v->rise = 1.0f;
@@ -650,6 +682,20 @@ static void ln_strike(const world_t *w, ln_voice_t *v, int type, float f, int ac
         break;
     }
     v->gate += step_s * fe->hold;      /* (a riff's held note; else none) */
+    {   /* its body (LN_BODY); the shape falls over the note, Decay's way */
+        const struct ln_body *bo = v->body = &LN_BODY[type];
+        v->idx_floor = fm_maxf(v->idx_floor, bo->floor * v->idx) + bo->add * bite;
+        v->idx += bo->add * bite;
+        v->sh = 1.0f;
+        v->sh_k = fm_expf(-1.0f / (fm_clampf(0.9f * v->gate * fe->ms_k, 0.05f, 0.6f) * PS_SR));
+        v->open = bo->lp * bite;
+        if (!sounding)
+            v->mfb = v->f_lo = v->f_bd = 0.0f, v->c3 = 0.25f;
+        v->two = shed ? 0.0f : bo->two;   /* (lighter: the first carrier alone, as loud) */
+        v->one = bo->two == 0.0f ? 1.0f : shed ? 0.8f : 0.62f;
+        if (shed && v->twin)           /* (TWIN's too: one of its two, in the middle) */
+            v->twin = 0, v->one = 0.72f;
+    }
     v->idx *= fe->bright;              /* (the riff's breath; else 1) */
     v->idx_floor *= fe->bright;
     v->pan_to = pan;
@@ -753,7 +799,7 @@ static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, floa
     if (v->t < v->gate)
         env = 1.0f;
     else {
-        env = 1.0f - (v->t - v->gate) * (1.0f / 0.006f);
+        env = 1.0f - (v->t - v->gate) * v->body->rel;
         if (env <= 0.0f && v->amp < 0.001f) {
             v->t = -1.0f;
             v->amp = 0.0f;
@@ -772,6 +818,8 @@ static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, floa
             return 0.0f;
         }
     }
+    env *= 1.0f + v->body->fall * (0.75f * v->sh - 0.55f);   /* the shape: from 1.2 falling to 0.45 */
+    v->sh *= v->sh_k;
     v->amp += (env - v->amp) * 0.03f;  /* ~0.75 ms: the attack, and a retrigger's dip, as slopes */
     env = v->amp;
     v->inc += (v->inc_to - v->inc) * 0.004f;   /* a slide: ~5 ms */
@@ -796,8 +844,12 @@ static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, floa
         if ((ln.b_mod_ph += p->inc) >= 1.0f)
             ln.b_mod_ph -= 1.0f;
     }
-    mo = fm_sin_turns(v->mph);
+    mo = fm_sin_turns(v->mph + v->body->fb * v->mfb);
+    v->mfb = 0.5f * (v->mfb + mo);
     x = fm_sin_turns(v->cph + idx * mo * 0.159155f);
+    x *= v->one;
+    if (v->two > 0.0f)
+        x += v->two * fm_sin_turns(v->c3 + 0.8f * idx * mo * 0.159155f);
     if (v->twin) {                     /* TWIN: the two, their middle and their side */
         float b = fm_sin_turns(v->c2 + idx * mo * 0.159155f);
         sd = 0.5f * (x - b) * env;
@@ -810,6 +862,8 @@ static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, floa
             inc *= fm_exp2f(v->bend);
             v->bend *= 0.99943f;
         }
+        if (v->two > 0.0f && (v->c3 += inc * LN_TWO) >= 1.0f)
+            v->c3 -= 1.0f;
         if (v->twin) {                 /* (~10 cents over; the first as far under) */
             if ((v->c2 += inc * LN_TWIN) >= 1.0f)
                 v->c2 -= 1.0f;
@@ -824,6 +878,13 @@ static float ln_voice(ln_voice_t *v, const ln_par_t *p, float dt, float *l, floa
         if (v->hc++ % 5u == 0u)
             v->hx = (float)(int)(x * 12.0f + (x < 0.0f ? -0.5f : 0.5f)) * (1.0f / 12.0f);
         x = v->hx;
+    }
+    if (v->open > 0.0f) {              /* the low-pass (a Chamberlin's, resonant): from about 11 times the note down to
+                                        * twice, driven a little */
+        float f = 6.2831853f * fm_minf(v->inc * (2.2f + v->open * v->sh * v->sh) + 250.0f / PS_SR, 6500.0f / PS_SR);
+        v->f_bd += f * (x - v->f_lo - 0.55f * v->f_bd);
+        v->f_lo += f * v->f_bd;
+        x = tanh_l(1.5f * v->f_lo) * 0.85f;
     }
     if (v->drive > 0.0f)               /* (GROWL) */
         x = tanh_l(x * v->drive) * (1.0f / 0.987f);

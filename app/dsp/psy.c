@@ -60,7 +60,8 @@ typedef struct {
     float floor;                       /* the modulation it falls to */
     float gate;                        /* the note's length, of its step */
     float drive;
-    float kick_len;                    /* the kick's length, of the bass's step */
+    float kick_len;                    /* the kick's length, of the bass's step (the slow worlds' long; the fast ones'
+                                        * short: a gap before the bass, or the two on one note run together) */
     float kick_bright;                 /* its punch and click, of Punch's */
     /* the percussion */
     float hat_ms, open_ms;             /* the closed and the open hat's decay (ms to 1/e) */
@@ -114,7 +115,7 @@ static const world_t W[PS_NWORLD] = {
     /* bouncing: the bass jumps now and then, a talking FM line, gurgles; sudden turns */
     {.name = "RUBBER CIRCUS", .bpm = 156, .root = 31, .trip = 25, .gallop = 25, .off = 10, .bk = {20, 20, 15, 20, 10, 15, 5, 10, 10, 15, 15, 10}, .jump = 12,
      .turn = 65, .tk = {10, 10, 25, 25, 30},
-     .ratio = 1.0f, .index = 3.0f, .index_ms = 16, .floor = 0.3f, .gate = 0.6f, .drive = 1.4f, .kick_len = 0.9f, .kick_bright = 1.2f,
+     .ratio = 1.0f, .index = 3.0f, .index_ms = 16, .floor = 0.3f, .gate = 0.6f, .drive = 1.4f, .kick_len = 0.65f, .kick_bright = 1.2f,
      .hat_ms = 12, .open_ms = 50, .hat_hp = 0.82f, .clap_hz = 1300,
      .ev_density = 7, .ev_low = 20, .ev_mid = 60, .ev_runs = 20, .atmos = 0.1f, .brk = 8,
      .line = 0.7f, .line_dens = 0.45f, .line_oct = 24, .line_range = 9, .line_chrom = 20, .line_slide = 35,
@@ -122,7 +123,7 @@ static const world_t W[PS_NWORLD] = {
     /* heavy, a distorted bass, a long dragging phrase, groans; big breaks */
     {.name = "BLACK UNDERTOW", .bpm = 160, .root = 28, .gallop = 15, .off = 10, .bk = {25, 25, 20, 5, 10, 5, 10, 10, 15, 15, 5, 10},
      .turn = 45, .tk = {35, 45, 15, 5, 0},
-     .ratio = 1.0f, .index = 3.6f, .index_ms = 20, .floor = 0.45f, .gate = 0.75f, .drive = 2.2f, .kick_len = 1.0f, .kick_bright = 1.1f,
+     .ratio = 1.0f, .index = 3.6f, .index_ms = 20, .floor = 0.45f, .gate = 0.75f, .drive = 2.2f, .kick_len = 0.65f, .kick_bright = 1.1f,
      .hat_ms = 14, .open_ms = 55, .hat_hp = 0.78f, .clap_hz = 1000,
      .ev_density = 9, .ev_low = 50, .ev_mid = 35, .ev_runs = 15, .atmos = 0.25f, .brk = 16,
      .line = 0.6f, .line_dens = 0.25f, .line_oct = 12, .line_range = 6, .line_chrom = 50, .line_slide = 60,
@@ -130,7 +131,7 @@ static const world_t W[PS_NWORLD] = {
     /* tight, a short metallic repeat, the staircases begin; now and then a bar of triplets */
     {.name = "COPPER NERVE", .bpm = 168, .root = 29, .trip = 40, .gallop = 15, .off = 5, .bk = {20, 20, 15, 20, 10, 15, 5, 10, 5, 15, 10, 15},
      .turn = 55, .tk = {25, 25, 20, 15, 15},
-     .ratio = 2.0f, .index = 2.8f, .index_ms = 11, .floor = 0.3f, .gate = 0.72f, .drive = 1.5f, .kick_len = 0.93f, .kick_bright = 1.1f,
+     .ratio = 2.0f, .index = 2.8f, .index_ms = 11, .floor = 0.3f, .gate = 0.72f, .drive = 1.5f, .kick_len = 0.65f, .kick_bright = 1.1f,
      .hat_ms = 11, .open_ms = 45, .hat_hp = 0.85f, .clap_hz = 1300, .ride = 1,
      .ev_density = 8, .ev_low = 20, .ev_mid = 45, .ev_runs = 30, .atmos = 0.1f, .brk = 8,
      .line = 0.7f, .line_dens = 0.4f, .line_oct = 36, .line_range = 5, .line_chrom = 30, .line_slide = 5,
@@ -138,7 +139,7 @@ static const world_t W[PS_NWORLD] = {
     /* bright hi-tech: clean sixteenths, a bright metallic lead, staircases flying left and right; short breaks */
     {.name = "GLASS INSECTS", .bpm = 176, .root = 30, .gallop = 10, .off = 5, .bk = {20, 25, 10, 20, 15, 10, 5, 10, 5, 10, 15, 15},
      .turn = 60, .tk = {10, 15, 20, 25, 30},
-     .ratio = 2.0f, .index = 2.4f, .index_ms = 9, .floor = 0.25f, .gate = 0.76f, .drive = 1.3f, .kick_len = 0.92f, .kick_bright = 1.2f,
+     .ratio = 2.0f, .index = 2.4f, .index_ms = 9, .floor = 0.25f, .gate = 0.76f, .drive = 1.3f, .kick_len = 0.65f, .kick_bright = 1.2f,
      .hat_ms = 10, .open_ms = 40, .hat_hp = 0.88f, .clap_hz = 1500, .ride = 1,
      .ev_density = 9, .ev_low = 10, .ev_mid = 40, .ev_runs = 35, .atmos = 0.05f, .brk = 8,
      .line = 0.6f, .line_dens = 0.4f, .line_oct = 36, .line_range = 12, .line_slide = 15,
@@ -146,7 +147,7 @@ static const world_t W[PS_NWORLD] = {
     /* fast and fine: the detail in the line's fragments and the events, the densest; changing all the time */
     {.name = "CHROME SWARM", .bpm = 186, .root = 31, .gallop = 5, .off = 5, .bk = {20, 25, 5, 20, 15, 10, 5, 10, 5, 10, 15, 20},
      .turn = 65, .tk = {15, 15, 20, 20, 30},
-     .ratio = 2.0f, .index = 2.2f, .index_ms = 8, .floor = 0.25f, .gate = 0.7f, .drive = 1.3f, .kick_len = 0.9f, .kick_bright = 1.3f,
+     .ratio = 2.0f, .index = 2.2f, .index_ms = 8, .floor = 0.25f, .gate = 0.7f, .drive = 1.3f, .kick_len = 0.65f, .kick_bright = 1.3f,
      .hat_ms = 8, .open_ms = 35, .hat_hp = 0.90f, .clap_hz = 1700, .ride = 1,
      .ev_density = 14, .ev_low = 10, .ev_mid = 35, .ev_runs = 50, .brk = 4,
      .line = 0.8f, .line_dens = 0.55f, .line_oct = 36, .line_range = 12, .line_chrom = 20,
@@ -225,7 +226,8 @@ static struct {
     uint32_t tick;                     /* ticks since PLAY */
     /* the kick */
     float k_t, k_ph;                   /* seconds since it struck (< 0: silent), its phase (turns) */
-    float k_len;
+    float k_len, k_inv;                /* its length (s: the world's, no longer than its room), and 1 over it */
+    uint32_t k_room;                   /* the ticks to what sounds next (the bass's note, another kick), as it struck */
     /* the bass */
     float b_t, b_gate;                 /* seconds since the note, how long it is held */
     float b_cph, b_mph, b_inc;         /* carrier and modulator phase (turns), the carrier's step */
@@ -243,7 +245,9 @@ static struct {
     const float *k_ty;                 /* the kick's type, taken as it strikes (KICK_TYPE) */
     float k_mph;                       /* KNOCK's modulator */
     uint32_t k_nz;                     /* CRACK's noise: its own dice */
-    dec_t k_dfall, k_dbody, k_dfm, k_dnz;   /* the kick's decays (dec: its pitch's fall, its body, KNOCK's, CRACK's) */
+    dec_t k_dfall, k_dtail, k_dbody, k_dfm, k_dnz;   /* the kick's decays (dec: its pitch's fall, the fall's slow end,
+                                        * its body, KNOCK's, CRACK's) */
+    float b_fb;                        /* its modulator's last two, averaged: fed back into it */
     dec_t b_didx, b_dblip;             /* the bass's: its index closing, SNAP's */
     float k_nb, k_nl;                  /* (rounded, and its last sample: the lows taken off) */
     float k_dr, k_cmp;                 /* its drive (the type's, DRIVE's), and the level keeping its peak */
@@ -334,8 +338,8 @@ static struct {
     float k_drive;                     /* DRIVE: the kick's, of its type's */          /* the clap's, the riser's and the atmos's air's band-passes */
     float a_inc[3];                    /* the atmos's notes, turns a sample */
     float k_body;                      /* DECAY: the kick's body, of its type's (50: 1) */
-    float k_cut, k_fade;               /* DECAY: under 50 the kick cut short after its drive (1/s, 0: none); over, its
-                                        * end's fade held off (the power of t over its length, 1: straight) */
+    float k_cut, k_fade;               /* DECAY: under 50 the kick cut short after its drive (over its length, 0: none);
+                                        * over, its end's fade held off still later (0 .. 1) */
     float b_lp;                        /* the bass's low-pass (Dark) */
     float acid;                        /* ACID: how far through it (0..1; 0 none): the bass's bite opening, staying */
     float b_idx_k;                     /* DECAY: how fast the bass's bite closes (1/s) */
@@ -542,16 +546,19 @@ static const float PERC_TYPE[PS_NTYPE][PT_N] = {
  *   KNOCK  a modulator a little off the note, gone in a few ms, the body shorter: wood under the boom
  *   ZIP    the pitch falling from higher and slower, the body shorter: the zip of a dark kick
  *   CRACK  a burst of bright noise on its first ms, driven with it, the fall fast, the body tight: the snap of a
- *          hi-tech kick */
-enum { KT_FALL, KT_SWEEP, KT_BODY, KT_CLICK, KT_DRIVE, KT_FM, KT_LEVEL, KT_NOISE, KT_N };
+ *          hi-tech kick
+ * The pitch falls fast and, its last octave (tail), slower; the body holds until it is down at the note: the weight
+ * is there (a body gone before the pitch is down is a knock, its lows 10 dB and more under the bass's notes). */
+enum { KT_FALL, KT_SWEEP, KT_BODY, KT_CLICK, KT_DRIVE, KT_FM, KT_LEVEL, KT_NOISE, KT_TAIL, KT_N };
 static const float KICK_TYPE[PS_NTYPE][KT_N] = {
-    /* fall (s)  sweep  body   click  drive  fm     level (matched to SOLID's) */
-    {0.011f, 1.0f, 0.45f, 1.0f, 1.8f, 0.0f, 1.0f},
-    {0.008f, 1.2f, 0.40f, 1.6f, 3.2f, 0.0f, 0.77f},
-    {0.011f, 0.9f, 0.35f, 0.6f, 1.8f, 2.5f, 1.08f},
-    {0.022f, 1.6f, 0.40f, 0.8f, 2.0f, 0.0f, 1.0f},
-    {0.007f, 1.1f, 0.36f, 0.4f, 2.4f, 0.0f, 0.92f, 1.0f},
+    /* fall (s)  sweep  body   click  drive  fm     level  noise  tail (level: matched to SOLID's) */
+    {0.005f,  1.0f, 1.17f, 1.0f, 1.8f, 0.0f, 1.0f, 0.0f, 0.9f},
+    {0.0036f, 1.2f, 1.04f, 1.6f, 3.2f, 0.0f, 0.77f, 0.0f, 0.9f},
+    {0.005f,  0.9f, 0.80f, 0.6f, 1.8f, 2.5f, 1.08f, 0.0f, 0.8f},
+    {0.013f,  1.6f, 1.04f, 0.8f, 2.0f, 0.0f, 1.0f, 0.0f, 0.6f},
+    {0.0032f, 1.1f, 0.90f, 0.4f, 2.4f, 0.0f, 0.92f, 1.0f, 0.8f},
 };
+#define KICK_TAIL 0.022f               /* the slow end's fall (s to 1/e) */
 
 int ps_ntypes(int part) { return part >= 0 && part < NPART ? (int)ntypes(part) : 1; }
 const char *ps_type_name(int part, int t)
@@ -1036,6 +1043,7 @@ void ps_init(void)
     for (k = 0; k < P_NPARAMS; k++)
         par[k] = PAR[k].def;
     s.k_t = s.b_t = -1.0f;
+    s.k_room = 6u;
     s.h_t = s.o_t = s.c_t = s.r_t = -1.0f;
     s.h_k = s.o_k = s.c_k = s.r_k = 1.0f;
     s.h_a = s.o_a = 0.0001f;
@@ -1216,6 +1224,20 @@ static uint32_t poly_grid(uint32_t pb, uint32_t *st)
     return s.be == PS_END_RUSH && pb + 1u == 4u * len ? 3u : *st == 0u ? 18u : *st == 2u * len ? 9u : 6u;
 }
 
+static void kick_length(const world_t *w)   /* the world's (not a knob's: up to what sounds next is all it has) */
+{
+    s.k_len = fm_minf(w->kick_len * 6.0f, 0.98f * (float)s.k_room) * s.tick_len / PS_SR;
+    s.k_inv = 1.0f / s.k_len;
+}
+static void kick_strike(uint32_t room)   /* the kick, room ticks to the bass's next note or its own */
+{
+    s.k_t = 0.0f;
+    s.k_ph = 0.0f;
+    s.k_room = room;
+    kick_length(&W[world]);
+    ps_ui.hits[HIT_KICK]++;
+}
+
 /* the build's roll, louder beat by beat: a clap's, or (KICK) the kick's; its last beat silent. POLY: the kick on
  * dotted eighths against the bar (from its half on dotted sixteenths, its last quarter sixteenths), the clap on 2
  * and 4. FAKE's last bar: the drop for a beat (the kick, the bass, the crash), then sixteenths of the clap, rising.
@@ -1248,10 +1270,10 @@ static void build_step(uint32_t t, uint32_t beat)
     }
     if (s.bk == PS_BUILD_POLY) {
         uint32_t st, grid = poly_grid(pb, &st);
-        if (((pb - st) * TPB + t) % grid == 0u) {
-            s.k_t = 0.0f;
-            s.k_ph = 0.0f;
-            ps_ui.hits[HIT_KICK]++;
+        if (((pb - st) * TPB + t) % grid == 0u) {   /* (its room: to the next stroke, or to where the grid starts anew) */
+            uint32_t end = st == 0u ? 2u * len : st == 2u * len ? 3u * len : 4u * len, left = (end - pb) * TPB - t;
+            left = left < grid ? left : grid;
+            kick_strike(left < 6u ? left : 6u);
         }
         if (t == 0u && (beat == 1u || beat == 3u)) {
             s.c_t = 0.0f;
@@ -1263,9 +1285,7 @@ static void build_step(uint32_t t, uint32_t beat)
     if (t % roll_every(pb))
         return;
     if (s.bk == PS_BUILD_KICK) {
-        s.k_t = 0.0f;
-        s.k_ph = 0.0f;
-        ps_ui.hits[HIT_KICK]++;
+        kick_strike(roll_every(pb) < 6u ? roll_every(pb) : 6u);
         return;
     }
     s.c_t = 0.0f;
@@ -1512,7 +1532,7 @@ static void bass_note(const world_t *w, uint32_t span, int turn)   /* the bass s
 {
     int jump = w->jump && rnd() % 100u < w->jump ? ((rnd() & 1u) ? 12 : 7) : 0;
     s.b_t = 0.0f;
-    s.b_cph = s.b_mph = 0.0f;          /* every note from the same place: the roll is tight */
+    s.b_cph = s.b_mph = s.b_fb = 0.0f; /* every note from the same place: the roll is tight */
     s.b_gate = w->gate * cf.b_len * s.tick_len * (float)span / PS_SR;   /* (LENGTH) */
     {   /* room for its 3 ms release before the next */
         float most = fm_minf(0.95f * s.tick_len * (float)span / PS_SR, s.tick_len * (float)span / PS_SR - 0.0035f);
@@ -1605,9 +1625,7 @@ static void step(const world_t *w)     /* a tick begins: what strikes on it */
     } else if (t == 0u && beat == 0u)
         s.gap = 0;
     if (s.be == PS_END_PICKUP && build_end(beat) && t == 18u) {   /* PICKUP: its last sixteenth, the kick and the bass */
-        s.k_t = 0.0f;
-        s.k_ph = 0.0f;
-        ps_ui.hits[HIT_KICK]++;
+        kick_strike(6u);
         bass_note(w, 6u, 0);
         return;
     }
@@ -1624,21 +1642,15 @@ static void step(const world_t *w)     /* a tick begins: what strikes on it */
                                         * two beats (K-B-B-B, an eighth each); the kick's twists not */
         uint32_t ht = (beat & 1u) * TPB + t;
         if (ht == 0u) {
-            if (!kick_rests) {
-                s.k_t = 0.0f;
-                s.k_ph = 0.0f;
-                ps_ui.hits[HIT_KICK]++;
-            }
+            if (!kick_rests)
+                kick_strike(bass_pat(rb) == 2u ? 4u : 6u);   /* (HALF let go: the bar's own first note) */
         } else if (ht % 12u == 0u && !bass_rests && !(w->skip && rnd() % 100u < w->skip))
             bass_note(w, 12u, 0);
         return;
     }
     if (t == 0u || (t % 6u == 0u && kf != KF_NONE && kick_at(rb, beat, t))) {   /* (a twist's: its tick the kick's) */
-        if (!kick_rests && kick_at(rb, beat, t)) {
-            s.k_t = 0.0f;
-            s.k_ph = 0.0f;
-            ps_ui.hits[HIT_KICK]++;
-        }
+        if (!kick_rests && kick_at(rb, beat, t))
+            kick_strike(kf != KF_DOUBLE && bass_pat(rb) == 2u ? 4u : 6u);   /* (a bar of triplets: its first is sooner) */
         return;
     }
     {
@@ -1679,14 +1691,18 @@ static float kick(float dt)
         return 0.0f;
     }
     f0 = cf.kick_f0;                                /* tuned to the key */
-    f = f0 + f0 * (4.0f + 5.0f * punch) * ty[KT_SWEEP] * dec(&s.k_dfall, t, ty[KT_FALL], dt);   /* the pitch falls: Punch,
-                                                     * from how high */
+    f = f0 + f0 * (4.0f + 5.0f * punch) * ty[KT_SWEEP] * dec(&s.k_dfall, t, ty[KT_FALL], dt)   /* the pitch falls: Punch,
+                                                     * from how high; */
+           + f0 * ty[KT_TAIL] * dec(&s.k_dtail, t, KICK_TAIL, dt);   /* its last octave slower */
     s.k_ph += f * dt;
     if (s.k_ph >= 1.0f)
         s.k_ph -= 1.0f;
     env = dec(&s.k_dbody, t, s.k_len * ty[KT_BODY] * cf.k_body, dt);   /* (DECAY: the body; its end stays the bass's) */
-    env *= 1.0f - (cf.k_fade == 1.0f ? t / s.k_len : fm_powf(t / s.k_len, cf.k_fade));   /* to nothing by its end: the
-                                                     * bass's place stays clear (DECAY over 50: later) */
+    {   /* to nothing by its end, late (the fifth power of its way; DECAY over 50: to the ninth): the bass's place stays
+         * clear */
+        float u = t * s.k_inv, u2 = u * u, u4 = u2 * u2;
+        env *= fm_maxf(1.0f - u4 * u * (1.0f + cf.k_fade * (u4 - 1.0f)), 0.0f);
+    }
     if (t < 0.0002f)                                /* its first 0.2 ms a slope, not a step (the click too) */
         env *= t / 0.0002f;
     if (ty[KT_FM] > 0.0f) {                         /* KNOCK: a modulator a little off the note, its depth falling fast */
@@ -1709,7 +1725,7 @@ static float kick(float dt)
     }
     s.k_t = t + dt;
     x = tanh_l(x * s.k_dr) * ty[KT_LEVEL] * s.k_cmp;
-    return cf.k_cut > 0.0f ? x * fm_expf(-t * cf.k_cut) : x;   /* (DECAY under 50: cut short after the drive) */
+    return cf.k_cut > 0.0f ? x * fm_expf(-t * s.k_inv * cf.k_cut) : x;   /* (DECAY under 50: cut short after the drive) */
 }
 
 /* the bass's colours: ratio, bite, how fast the bite closes, and a blip of pitch as it strikes (octaves, gone in ~3 ms)
@@ -1717,8 +1733,18 @@ static float kick(float dt)
  *   SNAP   bitten hard and closing four times as fast, the pitch knocked up an instant: a click on each note, round
  *          under it
  *   NASAL  the modulator an octave over the note: odd harmonics only, a hollow buzz */
-static const float COLOUR[PS_NTYPE][4] = {{1.0f, 1.0f, 1.0f, 0.0f}, {1.0f, 1.35f, 1.0f, 0.0f}, {1.5f, 0.8f, 1.0f, 0.0f},
-                                          {0.5f, 1.25f, 1.0f, 0.0f}, {1.0f, 1.9f, 4.0f, 0.6f}, {2.0f, 0.95f, 1.0f, 0.0f}};
+static const float COLOUR[PS_NTYPE][6] = {
+    /* ratio  bite  closing  blip  body  edge (how much of BASS_BODY, of BASS_FB: each colour its own weight, two of
+     * them heavy, BITTEN and HOLLOW; all of them so was too much) */
+    {1.0f, 1.0f,  1.0f, 0.0f, 0.5f,  0.6f},    /* ROUND */
+    {1.0f, 1.35f, 1.0f, 0.0f, 1.0f,  1.0f},    /* BITTEN */
+    {1.5f, 0.8f,  1.0f, 0.0f, 0.4f,  0.5f},    /* METAL */
+    {0.5f, 1.25f, 1.0f, 0.0f, 1.0f,  1.0f},    /* HOLLOW */
+    {1.0f, 1.9f,  4.0f, 0.6f, 0.25f, 0.5f},    /* SNAP */
+    {2.0f, 0.95f, 1.0f, 0.0f, 0.5f,  0.65f}};  /* NASAL */
+#define BASS_BODY 0.9f                 /* the modulation that stays through the note, over the world's own (a sine's hum
+                                        * otherwise: nothing of it on a small speaker) */
+#define BASS_FB 0.16f                  /* the modulator fed back (turns): a saw's edge, 150 Hz .. 2 kHz */
 
 static float bass(const world_t *w, float dt)
 {
@@ -1739,7 +1765,12 @@ static float bass(const world_t *w, float dt)
     idx = idx * dec(&s.b_didx, t, 1.0f / (cf.b_idx_k * COLOUR[s.type[PART_BASS]][2] * (1.0f - 0.8f * cf.acid)), dt) +
           w->floor * bite * cf.b_floor;   /* (DECAY: how fast it closes; ACID: slower, staying open) */
     idx *= 1.0f + 2.5f * cf.acid;      /* (ACID: opening, screaming) */
-    mo = fm_sin_turns(s.b_mph);
+    {   /* the colour's weight: what stays after the bite, the bite a little under it */
+        float body = COLOUR[s.type[PART_BASS]][4];
+        idx = (1.0f - 0.2f * body) * idx + BASS_BODY * body * (float)par[P_BASS_BITE] / 50.0f * cf.b_floor;
+    }
+    mo = fm_sin_turns(s.b_mph + BASS_FB * COLOUR[s.type[PART_BASS]][5] * s.b_fb);
+    s.b_fb = 0.5f * (s.b_fb + mo);
     x = fm_sin_turns(s.b_cph + idx * mo * 0.159155f) * env;
     {
         float inc = s.b_inc, blip = COLOUR[s.type[PART_BASS]][3];
@@ -2284,8 +2315,8 @@ static void coefs(const world_t *w)    /* as a block begins: what changes slowly
          * the cut is heard), over 50 its end's fade held off (fuller to the bass) */
         float d = (float)(par[P_KICK_DECAY] - 50) / 50.0f;
         cf.k_body = fm_exp2f(d * 1.3f);
-        cf.k_cut = d < 0.0f && s.k_len > 0.0f ? -d * 7.0f / s.k_len : 0.0f;
-        cf.k_fade = d > 0.0f ? 1.0f + 3.0f * d : 1.0f;
+        cf.k_cut = d < 0.0f ? -d * 7.0f : 0.0f;
+        cf.k_fade = d > 0.0f ? d : 0.0f;
     }
     cf.b_lp = fm_clampf(0.45f - 0.2f * m.dark, 0.06f, 0.95f);
     {   /* the percussion's TONE: 0 a low-pass at 1.8 kHz over all of it, 50 none, 100 the hats thinner (and the clap's
@@ -2337,13 +2368,11 @@ static void tempo(const world_t *w)
 {
     mods(w);
     s.tick_len = PS_SR * 60.0f / m.bpm / (float)TPB;
-    s.k_len = w->kick_len * s.tick_len * 6.0f / PS_SR;   /* the world's (not a knob's: up to the bass is all it has) */
+    kick_length(w);
     {   /* DRIVE: of the type's, half (0) to three times (100); 50 as it is */
         int v = par[P_KICK_DRIVE];
         cf.k_drive = v == 50 ? 1.0f : fm_exp2f((float)(v - 50) / 50.0f * (v < 50 ? 1.0f : 1.585f));
     }
-    if (s.k_len > 0.98f * s.tick_len * 4.0f / PS_SR)   /* never into the bass's first note (a triplet's, the soonest) */
-        s.k_len = 0.98f * s.tick_len * 4.0f / PS_SR;
     coefs(w);
 }
 
